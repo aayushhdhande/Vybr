@@ -1,7 +1,22 @@
 import { type FC, useEffect, useRef } from "react";
+import { resolveStyleFont } from "./fontRegistry";
+import { getSafeAreaInsets, type SafeAreaInsets } from "../core/safeArea";
 import type { RendererProps } from "../types/vybr";
 
-const MAX_CLUSTER_WORDS = 18;
+type ViewportTier = "phone-portrait" | "phone-landscape" | "regular";
+
+function getViewportTier(width: number, height: number): ViewportTier {
+  if (width < 560) return "phone-portrait";
+  if (height < 500) return "phone-landscape";
+  return "regular";
+}
+
+function getMaxClusterWords(tier: ViewportTier): number {
+  if (tier === "phone-portrait") return 10;
+  if (tier === "phone-landscape") return 12;
+  return 18;
+}
+
 const DUST_COUNT = 140;
 const SPRITE_SIZE = 48;
 const OUTGOING_FADE_SEC = 0.42;
@@ -308,7 +323,10 @@ function buildDustStars(seedKey: string): DustStar[] {
   return dust;
 }
 
-function partitionClusters(lines: RendererProps["lines"]): {
+function partitionClusters(
+  lines: RendererProps["lines"],
+  maxClusterWords: number,
+): {
   clusters: RawCluster[];
   lookup: Map<number, LineLookupEntry>;
 } {
@@ -335,8 +353,8 @@ function partitionClusters(lines: RendererProps["lines"]): {
     if (
       current &&
       ((lineIdx > 0 && line.isPhraseBreakBefore === true) ||
-        (tokens.length <= MAX_CLUSTER_WORDS &&
-          current.words.length + tokens.length > MAX_CLUSTER_WORDS))
+        (tokens.length <= maxClusterWords &&
+          current.words.length + tokens.length > maxClusterWords))
     ) {
       flush();
     }
@@ -344,7 +362,7 @@ function partitionClusters(lines: RendererProps["lines"]): {
     const wordTargets: Array<{ clusterId: number; nodeIdx: number }> = [];
 
     for (let wordIdx = 0; wordIdx < tokens.length; wordIdx += 1) {
-      if (!current || current.words.length >= MAX_CLUSTER_WORDS) {
+      if (!current || current.words.length >= maxClusterWords) {
         flush();
         current = { clusterId: clusters.length, words: [] };
       }
@@ -387,6 +405,8 @@ function placeCluster(
   prevAnchor: { x: number; y: number; z: number } | null,
   width: number,
   height: number,
+  safe: SafeAreaInsets,
+  tier: ViewportTier,
   fontFamily: string,
   textScale: number,
 ): PlacedCluster {
@@ -397,21 +417,48 @@ function placeCluster(
     availableArchetypes[Math.floor(rng() * availableArchetypes.length)] ?? "twin-dipole";
 
   const n = raw.words.length;
-  const baseActiveFontPx = Math.min(
-    54,
-    Math.max(24, Math.min(width * 0.032, height * 0.054) * textScale),
-  );
-  const settledFontRatio = n > 14 ? 0.39 : 0.42;
-  const settledMaxPx = height <= 800 ? 20 : 24;
-  const settledFontPx = clamp(
-    Math.round(baseActiveFontPx * settledFontRatio),
-    12,
-    settledMaxPx,
-  );
+  let baseActiveFontPx: number;
+  let settledFontPx: number;
 
-  const padX = Math.max(88, width * 0.1);
-  const topBound = Math.max(132, height * 0.18);
-  const bottomBound = height - Math.max(84, height * 0.12);
+  if (tier === "phone-portrait") {
+    baseActiveFontPx = Math.min(34, Math.max(20, width * 0.068 * textScale));
+    settledFontPx = clamp(Math.round(baseActiveFontPx * 0.42), 11, 15);
+  } else if (tier === "phone-landscape") {
+    baseActiveFontPx = Math.min(34, Math.max(18, height * 0.072 * textScale));
+    settledFontPx = clamp(Math.round(baseActiveFontPx * 0.42), 11, 15);
+  } else {
+    baseActiveFontPx = Math.min(
+      54,
+      Math.max(24, Math.min(width * 0.032, height * 0.054) * textScale),
+    );
+    const settledFontRatio = n > 14 ? 0.39 : 0.42;
+    const settledMaxPx = height <= 800 ? 20 : 24;
+    settledFontPx = clamp(
+      Math.round(baseActiveFontPx * settledFontRatio),
+      12,
+      settledMaxPx,
+    );
+  }
+
+  const padX =
+    (tier === "phone-portrait"
+      ? Math.max(22, width * 0.06)
+      : Math.max(88, width * 0.1)) + Math.max(safe.left, safe.right);
+  const topBound =
+    safe.top +
+    (tier === "phone-landscape"
+      ? 76
+      : tier === "phone-portrait"
+        ? 106
+        : Math.max(132, height * 0.18));
+  const bottomBound =
+    height -
+    safe.bottom -
+    (tier === "phone-landscape"
+      ? 34
+      : tier === "phone-portrait"
+        ? 54
+        : Math.max(84, height * 0.12));
   const safeTop = Math.min(height * 0.5, topBound);
   const safeBot = Math.max(height * 0.5, bottomBound);
   const minDim = Math.min(width, height);
@@ -426,7 +473,7 @@ function placeCluster(
     ctx.font = `700 ${baseActiveFontPx}px ${fontFamily}`;
     let activeFontPx = baseActiveFontPx;
     let activeW = ctx.measureText(item.word).width;
-    const maxAllowedActiveW = width * 0.78;
+    const maxAllowedActiveW = width * 0.84;
     if (activeW > maxAllowedActiveW && activeW > 0) {
       activeFontPx = Math.max(
         settledFontPx,
@@ -571,8 +618,10 @@ function placeCluster(
   for (let nodeIdx = 0; nodeIdx < n; nodeIdx += 1) {
     const wordText = raw.words[nodeIdx].word;
     const { settledW, activeW, activeFontPx } = measurements[nodeIdx];
-    const safeMinX = Math.min(width * 0.5, padX + settledW * 0.5);
-    const safeMaxX = Math.max(width * 0.5, width - padX - settledW * 0.5);
+    const rawSafeMinX = Math.min(width * 0.5, padX + settledW * 0.5);
+    const rawSafeMaxX = Math.max(width * 0.5, width - padX - settledW * 0.5);
+    const safeMinX = Math.min(rawSafeMinX, rawSafeMaxX);
+    const safeMaxX = Math.max(rawSafeMinX, rawSafeMaxX);
     const prev = nodeIdx > 0 ? nodes[nodeIdx - 1] : null;
 
     let bestPt: Point2D = { x: centerX, y: centerY };
@@ -813,9 +862,11 @@ export const Constellations3D: FC<RendererProps> = (props) => {
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return;
 
-    let width = 1;
-    let height = 1;
+    let width = Math.max(1, Math.round(container.getBoundingClientRect().width || window.innerWidth));
+    let height = Math.max(1, Math.round(container.getBoundingClientRect().height || window.innerHeight));
     let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let safeInsets: SafeAreaInsets = getSafeAreaInsets();
+    let currentTier: ViewportTier = getViewportTier(width, height);
     let rafId: number | null = null;
     let lastFrameMs = performance.now();
 
@@ -875,7 +926,9 @@ export const Constellations3D: FC<RendererProps> = (props) => {
           prevAnchor,
           width,
           height,
-          p.settings.fontFamily,
+          safeInsets,
+          currentTier,
+          resolveStyleFont("constellations", p.settings.fontFamily),
           p.settings.textScale,
         );
         nextPlaced.push(placed);
@@ -892,7 +945,7 @@ export const Constellations3D: FC<RendererProps> = (props) => {
     const rebuildTrack = () => {
       const p = propsRef.current;
       dustStars = buildDustStars(p.videoId ?? "demo");
-      const part = partitionClusters(p.lines);
+      const part = partitionClusters(p.lines, getMaxClusterWords(currentTier));
       rawClusters = part.clusters;
       lineLookup = part.lookup;
       computePlacedClusters();
@@ -908,11 +961,46 @@ export const Constellations3D: FC<RendererProps> = (props) => {
       width = Math.max(1, Math.round(rect.width));
       height = Math.max(1, Math.round(rect.height));
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      safeInsets = getSafeAreaInsets();
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
-      computePlacedClusters();
+
+      const nextTier = getViewportTier(width, height);
+      if (nextTier !== currentTier) {
+        currentTier = nextTier;
+        const part = partitionClusters(
+          propsRef.current.lines,
+          getMaxClusterWords(currentTier),
+        );
+        rawClusters = part.clusters;
+        lineLookup = part.lookup;
+        computePlacedClusters();
+
+        // Atomically re-resolve active cluster & snap animation states to avoid index mismatch.
+        fadingCluster = null;
+        const resolved = resolveActiveState(propsRef.current);
+        if (resolved.isCleared || resolved.clusterId < 0) {
+          activeClusterId = -1;
+          lastRevealedIdx = -1;
+          nodeAnimStates = [];
+        } else {
+          const nextCluster = placedClusters[resolved.clusterId];
+          activeClusterId = resolved.clusterId;
+          lastRevealedIdx = resolved.revealedNodeIdx;
+          nodeAnimStates = nextCluster
+            ? nextCluster.nodes.map((_, idx) => ({
+                lineProgress: 1,
+                birthAlpha: 1,
+                emphasis: idx === resolved.revealedNodeIdx && !resolved.isBreathHold ? 1 : 0,
+                starFlare: 0,
+              }))
+            : [];
+        }
+      } else {
+        computePlacedClusters();
+      }
     };
 
     rebuildSpritesRef.current = rebuildSprites;
@@ -1184,7 +1272,7 @@ export const Constellations3D: FC<RendererProps> = (props) => {
         }
         if (textAlpha <= 0.01) continue;
 
-        ctx.font = `${weight} ${fontSize.toFixed(1)}px ${propsRef.current.settings.fontFamily}`;
+        ctx.font = `${weight} ${fontSize.toFixed(1)}px ${resolveStyleFont("constellations", propsRef.current.settings.fontFamily)}`;
 
         let drawX = pt.x;
         if (emph > 0.15) {
@@ -1516,17 +1604,30 @@ export const Constellations3D: FC<RendererProps> = (props) => {
 
     wakeLoopRef.current = wakeLoop;
 
-    const resizeObserver = new ResizeObserver(() => {
+    const handleViewportChange = () => {
       syncSize();
       wakeLoop();
-    });
+    };
+    const resizeObserver = new ResizeObserver(handleViewportChange);
     resizeObserver.observe(container);
+    window.addEventListener("orientationchange", handleViewportChange);
+    window.visualViewport?.addEventListener("resize", handleViewportChange);
+
+    let alive = true;
+    const onFontsLoaded = () => {
+      if (!alive) return;
+      relayoutGeometry();
+      wakeLoop();
+    };
+    document.fonts?.ready?.then(onFontsLoaded);
+    document.fonts?.addEventListener?.("loadingdone", onFontsLoaded);
 
     rebuildTrack();
     syncSize();
     wakeLoop();
 
     return () => {
+      alive = false;
       wakeLoopRef.current = () => {};
       rebuildSpritesRef.current = () => {};
       rebuildTrackRef.current = () => {};
@@ -1536,6 +1637,9 @@ export const Constellations3D: FC<RendererProps> = (props) => {
         rafId = null;
       }
       resizeObserver.disconnect();
+      window.removeEventListener("orientationchange", handleViewportChange);
+      window.visualViewport?.removeEventListener("resize", handleViewportChange);
+      document.fonts?.removeEventListener?.("loadingdone", onFontsLoaded);
     };
   }, []);
 

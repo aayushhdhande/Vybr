@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import type { RendererProps } from "../types/vybr";
+import { resolveStyleFont } from "./fontRegistry";
 import "./EditorialWall.css";
 
 type LinePhase = "past" | "active" | "future";
@@ -261,8 +262,9 @@ export const EditorialWall: FC<RendererProps> = ({
     verses,
   ]);
 
+  const resolvedFont = resolveStyleFont("wall", settings.fontFamily);
   const stageStyle = {
-    fontFamily: settings.fontFamily,
+    fontFamily: resolvedFont,
     "--vybr-text-scale": settings.textScale,
     "--wall-primary": palette.primary,
     "--wall-secondary": palette.secondary,

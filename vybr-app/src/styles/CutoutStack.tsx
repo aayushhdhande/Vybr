@@ -1,4 +1,6 @@
 import { type CSSProperties, type FC, useMemo } from "react";
+import { resolveStyleFont } from "./fontRegistry";
+import { resolvePhraseEmojis } from "../core/iconMap";
 import type { RendererProps } from "../types/vybr";
 import "./CutoutStack.css";
 
@@ -76,18 +78,32 @@ function resolveFontStyle(
   italic: boolean,
   userFontFamily: string,
 ): CSSProperties {
+  const isAuto = !userFontFamily || userFontFamily === "auto";
+  const resolved = resolveStyleFont("cutout", userFontFamily);
+
+  // When the user explicitly overrides the font, apply it uniformly across every tile.
+  if (!isAuto) {
+    return {
+      fontFamily: resolved,
+      fontWeight: fontSlot === 0 ? 900 : 800,
+      textTransform: fontSlot === 0 ? "uppercase" : "none",
+      letterSpacing: fontSlot === 0 ? "-0.02em" : "-0.01em",
+      fontStyle: fontSlot === 1 && italic ? "italic" : "normal",
+    };
+  }
+
   if (fontSlot === 0) {
     return {
-      fontFamily: "'Impact', 'Arial Black', 'Segoe UI Black', sans-serif",
+      fontFamily: resolved,
       fontWeight: 900,
       textTransform: "uppercase",
-      letterSpacing: "-0.01em",
+      letterSpacing: "-0.02em",
       fontStyle: "normal",
     };
   }
   if (fontSlot === 1) {
     return {
-      fontFamily: "'Georgia', 'Times New Roman', serif",
+      fontFamily: resolveStyleFont("wall", "auto"),
       fontWeight: 700,
       textTransform: "none",
       letterSpacing: "0em",
@@ -96,15 +112,15 @@ function resolveFontStyle(
   }
   if (fontSlot === 2) {
     return {
-      fontFamily: "'Consolas', 'Courier New', monospace",
+      fontFamily: resolveStyleFont("codestyle", "auto"),
       fontWeight: 700,
       textTransform: "none",
-      letterSpacing: "0.03em",
+      letterSpacing: "0.02em",
       fontStyle: "normal",
     };
   }
   return {
-    fontFamily: userFontFamily,
+    fontFamily: resolved,
     fontWeight: 800,
     textTransform: "none",
     letterSpacing: "-0.01em",
@@ -157,6 +173,16 @@ export const CutoutStack: FC<RendererProps> = ({
     }
     return displayLine.text.trim().split(/\s+/).filter(Boolean);
   }, [displayLine]);
+
+  const wordEmojis = useMemo<Array<string | null>>(() => {
+    if (!displayLine || displayWords.length === 0) return [];
+    const inputs = displayWords.map((text, idx) => ({
+      text,
+      lineIdx: displayLineIdx,
+      explicitIconKey: displayLine.words[idx]?.iconKey,
+    }));
+    return resolvePhraseEmojis(inputs);
+  }, [displayLine, displayLineIdx, displayWords]);
 
   // Precompute deterministic structural tile traits (independent of live colors/fonts).
   const tiles = useMemo<TileTraits[]>(() => {
@@ -321,6 +347,20 @@ export const CutoutStack: FC<RendererProps> = ({
                 style={tileStyle}
               >
                 {wordText}
+                {wordEmojis[wordIdx] && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      fontFamily: '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif',
+                      fontSize: "0.84em",
+                      marginLeft: "0.2em",
+                      verticalAlign: "-0.04em",
+                      display: "inline-block",
+                    }}
+                  >
+                    {wordEmojis[wordIdx]}
+                  </span>
+                )}
               </span>
             </span>
           );

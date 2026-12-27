@@ -1,0 +1,100 @@
+.vybr-ship-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  perspective: 1000px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent calc(var(--safe-top, 0px) + 60px),
+    black calc(var(--safe-top, 0px) + 180px),
+    black calc(100% - var(--safe-bottom, 0px) - 56px),
+    transparent calc(100% - var(--safe-bottom, 0px) - 10px)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent calc(var(--safe-top, 0px) + 60px),
+    black calc(var(--safe-top, 0px) + 180px),
+    black calc(100% - var(--safe-bottom, 0px) - 56px),
+    transparent calc(100% - var(--safe-bottom, 0px) - 10px)
+  );
+}
+
+.vybr-ship-wall {
+  width: min(960px, 84vw);
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.72em;
+  font-size: clamp(22px, calc(min(3.3vw, 5vh) * var(--vybr-text-scale, 1)), 54px);
+  line-height: 1.28;
+  will-change: transform;
+}
+
+.vybr-ship-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.14em 0.34em;
+  transform-style: preserve-3d;
+  transition: opacity 280ms ease;
+}
+
+.vybr-ship-line--past {
+  opacity: 0.36;
+}
+
+.vybr-ship-line--far {
+  opacity: 0.16;
+}
+
+.vybr-ship-word {
+  display: inline-block;
+  backface-visibility: hidden;
+  font-weight: 700;
+  transition: color 180ms ease, opacity 180ms ease;
+}
+
+.vybr-ship-word--land {
+  animation: vybrShipLand 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes vybrShipLand {
+  0% {
+    opacity: 0;
+    transform: translateZ(80px) scale(1.18);
+  }
+  100% {
+    opacity: 1;
+    transform: translateZ(0px) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vybr-ship-word--land {
+    animation: none;
+  }
+  .vybr-ship-wall {
+    transform: none !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .vybr-ship-wall {
+    width: 92vw;
+    font-size: clamp(19px, min(calc(6.4vw * var(--vybr-text-scale, 1)), 8vw), 36px);
+  }
+}
+
+@media (max-height: 500px) {
+  .vybr-ship-wall {
+    font-size: clamp(18px, min(calc(6.8dvh * var(--vybr-text-scale, 1)), 8.6dvh), 34px);
+  }
+}

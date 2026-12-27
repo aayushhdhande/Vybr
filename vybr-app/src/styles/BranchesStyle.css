@@ -1,0 +1,106 @@
+.vybr-branches-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  overflow: hidden;
+}
+
+.vybr-branches-layer {
+  position: absolute;
+  inset: 0;
+  animation: vybrBranchIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vybr-branches-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.vybr-branch-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vybrBranchHalo 450ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.vybr-branch-twig {
+  transition: stroke-dashoffset 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vybr-branch-label {
+  position: absolute;
+  transform: translate(-50%, 0);
+  white-space: nowrap;
+  font-size: clamp(15px, calc(min(2.1vw, 3.2vh) * var(--vybr-text-scale, 1)), 34px);
+  line-height: 1.2;
+  transition:
+    opacity 200ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms ease;
+  pointer-events: none;
+}
+
+.vybr-branch-label--above {
+  transform: translate(-50%, -100%);
+}
+
+.vybr-branch-label--upcoming {
+  opacity: 0.28;
+  color: #ffffff;
+  transform: translate(-50%, 0) scale(0.94);
+}
+.vybr-branch-label--above.vybr-branch-label--upcoming {
+  transform: translate(-50%, -100%) scale(0.94);
+}
+
+.vybr-branch-label--active {
+  opacity: 1;
+  font-weight: 700;
+  transform: translate(-50%, 0) scale(1.08);
+}
+.vybr-branch-label--above.vybr-branch-label--active {
+  transform: translate(-50%, -100%) scale(1.08);
+}
+
+.vybr-branch-label--sung {
+  opacity: 0.65;
+  transform: translate(-50%, 0) scale(1);
+}
+.vybr-branch-label--above.vybr-branch-label--sung {
+  transform: translate(-50%, -100%) scale(1);
+}
+
+@keyframes vybrBranchIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes vybrBranchHalo {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vybr-branches-layer,
+  .vybr-branch-halo {
+    animation: none;
+  }
+  .vybr-branch-halo {
+    opacity: 0;
+  }
+}

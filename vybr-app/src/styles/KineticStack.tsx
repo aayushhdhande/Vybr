@@ -7,7 +7,8 @@ import "@fontsource/syne/800.css";
 
 import { type CSSProperties, type FC, useLayoutEffect, useMemo, useRef } from "react";
 import { isMinorConnectorWord, resolvePhraseEmojis } from "../core/iconMap";
-import { DEFAULT_SETTINGS, type RendererProps } from "../types/vybr";
+import type { RendererProps } from "../types/vybr";
+import { resolveStyleFont } from "./fontRegistry";
 import "./KineticStack.css";
 
 interface PhraseWord {
@@ -26,13 +27,7 @@ interface PhraseTimeline {
 }
 
 function resolveKineticFont(userFontFamily: string): string {
-  if (userFontFamily === DEFAULT_SETTINGS.fontFamily) {
-    return "'Bricolage Grotesque', 'Syne', sans-serif";
-  }
-  if (/Impact|Arial Black|Display/i.test(userFontFamily)) {
-    return "'Syne', 'Bricolage Grotesque', sans-serif";
-  }
-  return userFontFamily;
+  return resolveStyleFont("kinetic-stack", userFontFamily);
 }
 
 function getWordScale(

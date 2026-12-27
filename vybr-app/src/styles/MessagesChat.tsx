@@ -9,6 +9,7 @@ import {
 } from "react";
 import { type PhraseEmojiInput, resolvePhraseEmojis } from "../core/iconMap";
 import type { RendererProps } from "../types/vybr";
+import { resolveStyleFont } from "./fontRegistry";
 import "./MessagesChat.css";
 
 type SenderSide = "sent" | "received";
@@ -233,7 +234,7 @@ export const MessagesChat: FC<RendererProps> = ({
     nextLineIndex >= 0 && nextLineIndex < sides.length ? sides[nextLineIndex] : "received";
 
   const stageStyle = {
-    fontFamily: settings.fontFamily,
+    fontFamily: resolveStyleFont("messages", settings.fontFamily),
     "--vybr-text-scale": settings.textScale,
   } as CSSProperties;
 
