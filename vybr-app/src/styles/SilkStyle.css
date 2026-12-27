@@ -102,6 +102,9 @@
     transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
     color 340ms ease,
     text-shadow 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.vybr-silk-word.is-active {
   will-change: filter, opacity, transform;
 }
 
