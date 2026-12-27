@@ -27,14 +27,27 @@
 }
 
 .vybr-ship-wall {
+  position: relative;
   width: min(960px, 84vw);
+  height: 0;
   transform-style: preserve-3d;
   backface-visibility: hidden;
+  font-size: clamp(22px, calc(min(3.3vw, 5vh) * var(--vybr-text-scale, 1)), 54px);
+  line-height: 1.28;
+  will-change: transform;
+}
+
+/* Vertically panning track inside the 3D drifting wall (zero transform conflict) */
+.vybr-ship-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
   flex-direction: column;
   gap: 0.72em;
-  font-size: clamp(22px, calc(min(3.3vw, 5vh) * var(--vybr-text-scale, 1)), 54px);
-  line-height: 1.28;
+  transform-style: preserve-3d;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
@@ -44,7 +57,11 @@
   justify-content: center;
   gap: 0.14em 0.34em;
   transform-style: preserve-3d;
-  transition: opacity 280ms ease;
+  transition: opacity 420ms ease-out;
+}
+
+.vybr-ship-line--active {
+  opacity: 1;
 }
 
 .vybr-ship-line--past {
@@ -55,33 +72,90 @@
   opacity: 0.16;
 }
 
+.vybr-ship-line--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Pre-reserved word slots: already-landed words never shift horizontally */
 .vybr-ship-word {
   display: inline-block;
   backface-visibility: hidden;
   font-weight: 700;
-  transition: color 180ms ease, opacity 180ms ease;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
+  transition:
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease-out,
+    color 260ms ease-out,
+    filter 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.vybr-ship-word--land {
-  animation: vybrShipLand 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+.vybr-ship-word--upcoming {
+  opacity: 0;
+  transform: translate3d(0, 14px, 34px) scale(1.06);
+  filter: blur(2.5px);
+  color: var(--vybr-ship-active, #ffffff);
+  pointer-events: none;
 }
 
-@keyframes vybrShipLand {
-  0% {
-    opacity: 0;
-    transform: translateZ(80px) scale(1.18);
-  }
-  100% {
-    opacity: 1;
-    transform: translateZ(0px) scale(1);
-  }
+.vybr-ship-word--active {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0px);
+  color: var(--vybr-ship-active, #ffffff);
+}
+
+.vybr-ship-word--settled {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0px);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.vybr-ship-word--past {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0px);
+  color: var(--vybr-ship-secondary, rgba(255, 255, 255, 0.72));
+}
+
+.vybr-ship-emoji {
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 0.86em;
+  margin-left: 0.18em;
+  vertical-align: -0.04em;
+  display: inline-block;
+}
+
+/* Disable focus-blur transition in Lightweight / Eco mode */
+.vybr-ship-stage.is-eco .vybr-ship-word {
+  transition:
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease-out,
+    color 260ms ease-out;
+}
+
+.vybr-ship-stage.is-eco .vybr-ship-word--upcoming,
+.vybr-ship-stage.is-eco .vybr-ship-word--active,
+.vybr-ship-stage.is-eco .vybr-ship-word--settled,
+.vybr-ship-stage.is-eco .vybr-ship-word--past {
+  filter: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vybr-ship-word--land {
-    animation: none;
-  }
   .vybr-ship-wall {
+    transform: none !important;
+  }
+  .vybr-ship-track {
+    transition: none;
+  }
+  .vybr-ship-line {
+    transition: none;
+  }
+  .vybr-ship-word {
+    transition: color 180ms ease-out, opacity 180ms ease-out;
+    filter: none !important;
     transform: none !important;
   }
 }
