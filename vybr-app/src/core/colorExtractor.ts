@@ -16,8 +16,21 @@ const MONOCHROME_PALETTE: AccentPalette = {
 const BIN_COUNT = 24;
 const BIN_SIZE_DEG = 360 / BIN_COUNT; // 15°
 const SAMPLE_SIZE = 48;
+const MAX_PALETTE_CACHE = 48;
 
 const paletteCache = new Map<string, AccentPalette>();
+
+function setPaletteCached(key: string, value: AccentPalette): void {
+  if (paletteCache.has(key)) {
+    paletteCache.delete(key);
+  } else if (paletteCache.size >= MAX_PALETTE_CACHE) {
+    const oldestKey = paletteCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      paletteCache.delete(oldestKey);
+    }
+  }
+  paletteCache.set(key, value);
+}
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -222,6 +235,9 @@ export async function extractAlbumPalette(
 
   const cached = paletteCache.get(artworkUrl);
   if (cached) {
+    // Refresh LRU recency
+    paletteCache.delete(artworkUrl);
+    paletteCache.set(artworkUrl, cached);
     return cached;
   }
 
@@ -246,7 +262,7 @@ export async function extractAlbumPalette(
     ctx.drawImage(img, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
     const pixels = ctx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data;
     const palette = computePaletteFromPixels(pixels);
-    paletteCache.set(artworkUrl, palette);
+    setPaletteCached(artworkUrl, palette);
     return palette;
   } catch (err) {
     console.warn("[vybr-color] Failed to extract album palette:", err);
