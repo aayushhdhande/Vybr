@@ -942,6 +942,41 @@
     });
   }
 
+  function cleanupAll() {
+    stopHeartbeat();
+    clearConfirmTimer();
+    if (progressFailSafeTimer !== null) {
+      clearTimeout(progressFailSafeTimer);
+      progressFailSafeTimer = null;
+    }
+    if (staleHoldTimer !== null) {
+      clearTimeout(staleHoldTimer);
+      staleHoldTimer = null;
+    }
+    if (metadataDebounceTimer !== null) {
+      clearTimeout(metadataDebounceTimer);
+      metadataDebounceTimer = null;
+    }
+    cleanupTextTrackListener();
+    if (currentVideo) {
+      for (const evt of VIDEO_EVENTS) {
+        currentVideo.removeEventListener(evt, handleVideoEvent);
+      }
+      currentVideo = null;
+    }
+    if (playerBarObserver) {
+      playerBarObserver.disconnect();
+      playerBarObserver = null;
+    }
+    if (adObserver) {
+      adObserver.disconnect();
+      adObserver = null;
+    }
+    rootObserver.disconnect();
+  }
+
+  window.addEventListener("pagehide", cleanupAll);
+
   syncDomHooks();
   connectPort();
 })();
