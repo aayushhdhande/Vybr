@@ -16,11 +16,14 @@ import { KineticStack } from "./KineticStack";
 import { MessagesChat } from "./MessagesChat";
 import { NativeDesignMap } from "./NativeDesignMap";
 import { NativeDesignMoney } from "./NativeDesignMoney";
-import { NativeDesignNotifications } from "./NativeDesignNotifications";
 import { ShipStyle } from "./ShipStyle";
 import { SilkStyle } from "./SilkStyle";
 import { SlotMachine } from "./SlotMachine";
 import { WebStyle } from "./WebStyle";
+import { BarGrid } from "./rap/BarGrid";
+import { FlowRail } from "./rap/FlowRail";
+import { FlowSheet } from "./rap/FlowSheet";
+import { Punchline } from "./rap/Punchline";
 
 const ALWAYS_ALIVE_SCENES = new Set<StyleId>(["native-map", "constellations"]);
 
@@ -29,9 +32,9 @@ const SCENE_UI_STYLES = new Set<StyleId>([
   "constellations",
   "messages",
   "native-money",
-  "native-notifications",
   "branches",
   "web",
+  "bar-grid",
 ]);
 
 export interface StyleStageProps extends RendererProps {
@@ -174,16 +177,14 @@ export const StyleStage: FC<StyleStageProps> = ({
             trackArtist={trackArtist}
           />
         );
-      case "native-notifications":
-        return (
-          <NativeDesignNotifications
-            {...rendererProps}
-            trackTitle={trackTitle}
-            trackArtist={trackArtist}
-            trackArtworkUrl={trackArtworkUrl}
-            trackDuration={trackDuration}
-          />
-        );
+      case "flow-sheet":
+        return <FlowSheet {...rendererProps} />;
+      case "flow-rail":
+        return <FlowRail {...rendererProps} />;
+      case "punchline":
+        return <Punchline {...rendererProps} />;
+      case "bar-grid":
+        return <BarGrid {...rendererProps} />;
       default: {
         const activeStyleOption = STYLE_OPTIONS.find(
           (s) => s.id === settings.activeStyle,

@@ -1,0 +1,258 @@
+.fr-stage {
+  position: absolute;
+  inset: 0;
+  background: #000000;
+  overflow: hidden;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.fr-mask {
+  position: relative;
+  width: 100%;
+  height: 220px;
+  display: flex;
+  align-items: center;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000000 16%,
+    #000000 80%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000000 16%,
+    #000000 80%,
+    transparent 100%
+  );
+}
+
+.fr-rail {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+  gap: 0.42em;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  transform: translate3d(0, -50%, 0);
+  will-change: transform;
+}
+
+.fr-word-slot {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.fr-emoji {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  font-size: 0.62em;
+  line-height: 1;
+  opacity: 0.42;
+  transform: translate(-50%, 0) scale(1);
+  transition:
+    opacity 130ms ease-out,
+    transform 150ms cubic-bezier(0.22, 1.25, 0.36, 1);
+  pointer-events: none;
+}
+
+.fr-emoji.is-active {
+  opacity: 1;
+  transform: translate(-50%, -4px) scale(1.16);
+}
+
+.fr-emoji.is-past {
+  opacity: 0.28;
+}
+
+.fr-word {
+  display: inline-block;
+  color: rgba(255, 255, 255, 0.62);
+  transform: scale(1);
+  transform-origin: center center;
+  transition:
+    color 95ms ease-out,
+    transform 115ms cubic-bezier(0.22, 1.2, 0.36, 1),
+    text-shadow 130ms ease-out;
+}
+
+.fr-word.is-past {
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.fr-word.is-upcoming {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.fr-word.is-active {
+  color: #ffffff;
+  transform: scale(1.12);
+  text-shadow: 0 0 22px var(--fr-accent-glow, rgba(255, 255, 255, 0.35));
+}
+
+.fr-word.is-adlib {
+  font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 0.66em;
+  opacity: 0.72;
+}
+
+.fr-word.is-adlib.is-active {
+  opacity: 1;
+}
+
+.fr-bar-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.24);
+  margin: 0 0.14em;
+  align-self: center;
+  flex-shrink: 0;
+}
+
+/* Fixed Vertical Playhead Beam anchored at 36% of viewport width */
+.fr-playhead {
+  position: absolute;
+  left: 36%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 2px;
+  height: 140px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--fr-accent, #ffffff) 14%,
+    var(--fr-accent, #ffffff) 86%,
+    transparent 100%
+  );
+  box-shadow: 0 0 14px var(--fr-accent-glow, rgba(255, 255, 255, 0.4));
+  pointer-events: none;
+  z-index: 4;
+}
+
+.fr-playhead-cap {
+  position: absolute;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--fr-accent, #ffffff);
+  transform: translateX(-50%) rotate(45deg);
+  border-radius: 1px;
+  box-shadow: 0 0 8px var(--fr-accent-glow, rgba(255, 255, 255, 0.5));
+}
+
+.fr-playhead-cap--top {
+  top: 8px;
+}
+
+.fr-playhead-cap--bottom {
+  bottom: 8px;
+}
+
+/* Bottom Micro Timeline Rail moving in sync with the tape */
+.fr-timeline-mask {
+  position: relative;
+  width: 100%;
+  height: 22px;
+  margin-top: 8px;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000000 18%,
+    #000000 82%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000000 18%,
+    #000000 82%,
+    transparent 100%
+  );
+}
+
+.fr-timeline-track {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.14) 0px,
+    rgba(255, 255, 255, 0.14) 1px,
+    transparent 1px,
+    transparent 24px
+  );
+  background-size: 24px 8px;
+  background-repeat: repeat-x;
+  background-position: 0 0;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.fr-timeline-marker {
+  position: absolute;
+  top: 11px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: var(--fr-accent, #ffffff);
+  opacity: 0.65;
+}
+
+/* Lightweight / reduced motion overrides */
+.fr-stage.is-reduced .fr-word.is-active {
+  text-shadow: none;
+}
+
+.fr-stage.is-reduced .fr-playhead,
+.fr-stage.is-reduced .fr-playhead-cap {
+  box-shadow: none;
+}
+
+.fr-stage.is-reduced .fr-word,
+.fr-stage.is-reduced .fr-emoji {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fr-word.is-active {
+    text-shadow: none;
+  }
+  .fr-playhead,
+  .fr-playhead-cap {
+    box-shadow: none;
+  }
+  .fr-word,
+  .fr-emoji {
+    transition: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .fr-playhead {
+    height: 112px;
+  }
+  .fr-mask {
+    height: 180px;
+  }
+}

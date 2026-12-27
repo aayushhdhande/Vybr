@@ -18,16 +18,14 @@ export interface StudioDockProps {
   effectivePalette: AccentPalette;
   trackOffsetSec: number;
   isDemoMode: boolean;
-  viewMode: StudioViewMode;
   isModalOpen: boolean;
   isStylesOpen?: boolean;
   touchWakeSignal?: number;
   onSelectStyle: (styleId: StyleId) => void;
   onOpenStyles: () => void;
   onUpdateSettings: (updater: (prev: VybrSettings) => VybrSettings) => void;
-  onCycleAutoStyleMode?: () => void;
+  onSetAutoStyleMode: (mode: AutoStyleMode) => void;
   onChangeTrackOffset: (offsetSec: number) => void;
-  onChangeViewMode: (mode: StudioViewMode) => void;
 }
 
 function getShortStyleLabel(label: string): string {
@@ -40,21 +38,16 @@ export const StudioDock = memo(function StudioDock({
   effectivePalette,
   trackOffsetSec,
   isDemoMode,
-  viewMode,
   isModalOpen,
   isStylesOpen = false,
   touchWakeSignal = 0,
   onSelectStyle,
   onOpenStyles,
   onUpdateSettings,
-  onCycleAutoStyleMode,
+  onSetAutoStyleMode,
   onChangeTrackOffset,
-  onChangeViewMode,
 }: StudioDockProps) {
   const [isVisible, setIsVisible] = useState(true);
-  const [canSplit, setCanSplit] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 900 : true,
-  );
   const [fontToast, setFontToast] = useState<string | null>(null);
 
   const hideTimerRef = useRef<number | null>(null);
@@ -77,12 +70,6 @@ export const StudioDock = memo(function StudioDock({
 
   const isEco = settings.lightweightMode;
   const isBorderOn = settings.borderMode !== "off";
-
-  useEffect(() => {
-    const onResize = () => setCanSplit(window.innerWidth >= 900);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
 
   const clearHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -446,107 +433,49 @@ export const StudioDock = memo(function StudioDock({
 
         <span className="sd-sep" aria-hidden="true" />
 
-        {/* Right: View Mode Segmented Pill · Shuffle · Eco · Pin */}
+        {/* Right: Auto Style Segmented Pill (Random / Smart / Manual) · Pin */}
         <div className="sd-group sd-right">
-          <div className="sd-seg" role="group" aria-label="View mode">
+          <div className="sd-seg" role="group" aria-label="Auto style selector">
             <button
               type="button"
-              className={`sd-seg-btn ${viewMode === "lyrics" ? "is-active" : ""}`}
-              aria-pressed={viewMode === "lyrics"}
+              className={`sd-seg-btn ${settings.autoStyleMode === "random" ? "is-active" : ""}`}
+              title="Pick a random lyric style each song"
+              aria-pressed={settings.autoStyleMode === "random"}
               onClick={(e) => {
                 e.stopPropagation();
                 e.currentTarget.blur();
-                onChangeViewMode("lyrics");
+                onSetAutoStyleMode("random");
               }}
             >
-              Lyrics
+              Random
             </button>
             <button
               type="button"
-              className={`sd-seg-btn ${viewMode === "album-art" ? "is-active" : ""}`}
-              aria-pressed={viewMode === "album-art"}
+              className={`sd-seg-btn ${settings.autoStyleMode === "smart" ? "is-active" : ""}`}
+              title="Match lyric style to each song's vocal pacing"
+              aria-pressed={settings.autoStyleMode === "smart"}
               onClick={(e) => {
                 e.stopPropagation();
                 e.currentTarget.blur();
-                onChangeViewMode("album-art");
+                onSetAutoStyleMode("smart");
               }}
             >
-              Cover
+              Smart
             </button>
-            {canSplit && (
-              <button
-                type="button"
-                className={`sd-seg-btn ${viewMode === "split" ? "is-active" : ""}`}
-                aria-pressed={viewMode === "split"}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.currentTarget.blur();
-                  onChangeViewMode("split");
-                }}
-              >
-                Split
-              </button>
-            )}
+            <button
+              type="button"
+              className={`sd-seg-btn ${settings.autoStyleMode === "off" ? "is-active" : ""}`}
+              title="Keep your manually selected style (no auto-switching)"
+              aria-pressed={settings.autoStyleMode === "off"}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.currentTarget.blur();
+                onSetAutoStyleMode("off");
+              }}
+            >
+              Manual
+            </button>
           </div>
-
-          <button
-            type="button"
-            className={`sd-icon-toggle ${settings.autoStyleMode !== "off" ? "is-active" : ""}`}
-            title={
-              settings.autoStyleMode === "smart"
-                ? "Auto Style: Smart — pacing-based (click for Random)"
-                : settings.autoStyleMode === "random"
-                  ? "Auto Style: Random (click to turn Off)"
-                  : "Auto Style: Off (click for Smart)"
-            }
-            aria-label="Cycle auto style mode"
-            aria-pressed={settings.autoStyleMode !== "off"}
-            onClick={(e) => {
-              e.stopPropagation();
-              e.currentTarget.blur();
-              if (onCycleAutoStyleMode) {
-                onCycleAutoStyleMode();
-                return;
-              }
-              onUpdateSettings((prev) => {
-                const nextMode: AutoStyleMode =
-                  prev.autoStyleMode === "off"
-                    ? "smart"
-                    : prev.autoStyleMode === "smart"
-                      ? "random"
-                      : "off";
-                return {
-                  ...prev,
-                  autoStyleMode: nextMode,
-                  randomStyle: nextMode === "random",
-                };
-              });
-            }}
-          >
-            {settings.autoStyleMode === "smart" ? <SparkleIcon /> : <ShuffleIcon />}
-          </button>
-
-          <button
-            type="button"
-            className={`sd-icon-toggle ${settings.lightweightMode ? "is-active" : ""}`}
-            title={
-              settings.lightweightMode
-                ? "Lightweight / Eco Mode: ON (blur disabled)"
-                : "Lightweight / Eco Mode: OFF"
-            }
-            aria-label="Toggle lightweight eco mode"
-            aria-pressed={settings.lightweightMode}
-            onClick={(e) => {
-              e.stopPropagation();
-              e.currentTarget.blur();
-              onUpdateSettings((prev) => ({
-                ...prev,
-                lightweightMode: !prev.lightweightMode,
-              }));
-            }}
-          >
-            <LeafIcon />
-          </button>
 
           <button
             type="button"
@@ -570,35 +499,6 @@ export const StudioDock = memo(function StudioDock({
     </>
   );
 });
-
-function SparkleIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z" />
-    </svg>
-  );
-}
-
-function ShuffleIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M16 3h5v5" />
-      <path d="M4 20 21 3" />
-      <path d="M21 16v5h-5" />
-      <path d="m15 15 6 6" />
-      <path d="M4 4l5 5" />
-    </svg>
-  );
-}
-
-function LeafIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-      <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-    </svg>
-  );
-}
 
 function PinIcon() {
   return (

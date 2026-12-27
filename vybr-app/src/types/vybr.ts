@@ -76,13 +76,17 @@ export type StyleId =
   | "web"
   | "native-map"
   | "native-money"
-  | "native-notifications";
+  | "flow-sheet"
+  | "flow-rail"
+  | "punchline"
+  | "bar-grid";
 
 export type StyleFamily =
   | "Kinetic Type"
   | "Motion Scenes"
   | "Native Design"
-  | "Showcase";
+  | "Showcase"
+  | "Rap";
 
 export type ArtworkStyleId = "original" | "stitch" | "microdots";
 
@@ -158,8 +162,8 @@ export type WsCommand =
 
 export const DEFAULT_SETTINGS: VybrSettings = {
   activeStyle: "kinetic-stack",
-  randomStyle: true,
-  autoStyleMode: "random",
+  randomStyle: false,
+  autoStyleMode: "smart",
   pinnedStyles: ["kinetic-stack", "constellations", "codestyle", "messages"],
   artworkStyle: "original",
   microdotsMode: "bloom",

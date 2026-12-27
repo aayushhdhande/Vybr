@@ -1,0 +1,263 @@
+.bg-stage {
+  position: absolute;
+  inset: 0;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--safe-top, 0px) + 72px) 24px calc(var(--safe-bottom, 0px) + 72px);
+  overflow: hidden;
+  user-select: none;
+}
+
+.bg-sheet {
+  width: min(920px, 88vw);
+  display: flex;
+  flex-direction: column;
+  animation: bgBlockEnter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bg-stage.is-paused .bg-sheet,
+.bg-stage.is-reduced .bg-sheet {
+  animation: none;
+}
+
+@keyframes bgBlockEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.bg-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  align-items: center;
+  gap: 0 12px;
+  min-height: clamp(60px, 9.2vh, 84px);
+  padding: 12px 14px 12px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.bg-row:last-child {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Subtle quarter-beat ticks along the top hairline of the active bar only */
+.bg-beats {
+  position: absolute;
+  left: 48px;
+  right: 0;
+  top: 0;
+  height: 10px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.bg-beat-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Left monospace bar number gutter */
+.bg-gutter {
+  width: 48px;
+  font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.32);
+  text-align: center;
+  transition: color 180ms ease-out;
+  z-index: 2;
+}
+
+.bg-row.is-active .bg-gutter {
+  color: var(--bg-accent, #ffffff);
+}
+
+.bg-row.is-past .bg-gutter {
+  color: rgba(255, 255, 255, 0.42);
+}
+
+/* Lyrics body cell containing sweeping laser playhead + wash */
+.bg-cell {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.14em 0.32em;
+  line-height: 1.38;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  padding: 4px 10px 4px 6px;
+  min-width: 0;
+}
+
+/* Sweeping trailing fill wash behind active bar lyrics */
+.bg-wash {
+  position: absolute;
+  inset: -6px 0 -6px 0;
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    var(--bg-accent-wash, rgba(255, 255, 255, 0.06)) 45%,
+    var(--bg-accent-wash-strong, rgba(255, 255, 255, 0.11)) 100%
+  );
+  transform-origin: left center;
+  transform: scaleX(0);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform;
+}
+
+/* Razor-thin vertical laser playhead sweeping across the active bar */
+.bg-playhead {
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  left: 0;
+  width: 2px;
+  background: var(--bg-accent, #ffffff);
+  box-shadow: 0 0 10px var(--bg-accent-glow, rgba(255, 255, 255, 0.45));
+  pointer-events: none;
+  z-index: 3;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+
+.bg-word-wrap {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.16em;
+}
+
+.bg-word {
+  color: rgba(255, 255, 255, 0.24);
+  transition: color 120ms ease-out;
+}
+
+.bg-row.is-past .bg-word {
+  color: rgba(255, 255, 255, 0.38);
+}
+
+.bg-row.is-active .bg-word.is-upcoming {
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.bg-row.is-active .bg-word.is-sung {
+  color: #ffffff;
+}
+
+.bg-row.is-active .bg-word.is-active {
+  color: #ffffff;
+}
+
+.bg-emoji {
+  display: inline-block;
+  font-size: 0.82em;
+  line-height: 1;
+  opacity: 0.36;
+  transform: scale(1);
+  transition:
+    opacity 130ms ease-out,
+    transform 150ms cubic-bezier(0.22, 1.25, 0.36, 1);
+  pointer-events: none;
+}
+
+.bg-row.is-past .bg-emoji {
+  opacity: 0.45;
+}
+
+.bg-row.is-active .bg-emoji.is-upcoming {
+  opacity: 0.45;
+}
+
+.bg-row.is-active .bg-emoji.is-sung {
+  opacity: 1;
+}
+
+.bg-row.is-active .bg-emoji.is-active {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+/* Right-aligned ad-libs in dimmed italic monospace */
+.bg-adlibs {
+  position: relative;
+  z-index: 2;
+  font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.35);
+  text-align: right;
+  white-space: nowrap;
+  padding-left: 8px;
+}
+
+.bg-row.is-active .bg-adlibs.is-active {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.bg-empty-hint {
+  color: rgba(255, 255, 255, 0.08);
+  font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.bg-stage.is-reduced .bg-playhead {
+  box-shadow: none;
+}
+
+.bg-stage.is-reduced .bg-word,
+.bg-stage.is-reduced .bg-emoji,
+.bg-stage.is-reduced .bg-gutter {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-sheet {
+    animation: none;
+  }
+  .bg-playhead {
+    box-shadow: none;
+  }
+  .bg-word,
+  .bg-emoji,
+  .bg-gutter {
+    transition: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .bg-sheet {
+    width: 94vw;
+  }
+  .bg-row {
+    grid-template-columns: 36px 1fr;
+    gap: 0 8px;
+  }
+  .bg-gutter {
+    width: 36px;
+    font-size: 11px;
+  }
+  .bg-beats {
+    left: 36px;
+  }
+  .bg-adlibs {
+    display: none;
+  }
+}

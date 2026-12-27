@@ -301,12 +301,69 @@ function VybrStageApp({
       setSettings((prev) => ({
         ...prev,
         activeStyle: styleId,
-        // Respect Smart across future tracks; turn Random off on manual pick (existing behavior)
-        autoStyleMode: prev.autoStyleMode === "random" ? "off" : prev.autoStyleMode,
+        // Switch to Manual on any explicit style pick so it won't auto-switch during this session
+        autoStyleMode: "off",
         randomStyle: false,
       }));
     },
     [activeTrackKey],
+  );
+
+  const handleSetAutoStyleMode = useCallback(
+    (nextMode: AutoStyleMode) => {
+      const current = settingsRef.current;
+
+      if (nextMode === "random") {
+        setSettings((prev) => ({
+          ...prev,
+          autoStyleMode: "random",
+          randomStyle: true,
+          activeStyle: pickNextRandomStyle(prev.activeStyle),
+        }));
+        return;
+      }
+
+      if (nextMode === "smart") {
+        manualOverrideKeyRef.current = null;
+        lastSmartPickedKeyRef.current = null;
+        const pick =
+          activeLyrics.lines.length >= 3 && activeTrackKey
+            ? pickSmartStyle({
+                lyricsData: activeLyrics,
+                videoId: activeTrackKey,
+                trackTitle: activePlayback.title,
+                previousStyle: current.activeStyle,
+                pinnedStyles: current.pinnedStyles,
+              })
+            : null;
+        if (pick) {
+          lastSmartPickedKeyRef.current = activeTrackKey;
+          showSmartToast(
+            `✦ Smart · ${pick.metrics.label} (${pick.metrics.medianWps.toFixed(1)} wps) → ${pick.styleLabel}`,
+          );
+          setSettings((prev) => ({
+            ...prev,
+            autoStyleMode: "smart",
+            randomStyle: false,
+            activeStyle: pick.styleId,
+          }));
+        } else {
+          setSettings((prev) => ({
+            ...prev,
+            autoStyleMode: "smart",
+            randomStyle: false,
+          }));
+        }
+        return;
+      }
+
+      setSettings((prev) => ({
+        ...prev,
+        autoStyleMode: "off",
+        randomStyle: false,
+      }));
+    },
+    [activeLyrics, activePlayback.title, activeTrackKey, pickNextRandomStyle, showSmartToast],
   );
 
   const handleCycleAutoStyleMode = useCallback(() => {
@@ -317,57 +374,8 @@ function VybrStageApp({
         : current.autoStyleMode === "smart"
           ? "random"
           : "off";
-
-    if (nextMode === "random") {
-      setSettings((prev) => ({
-        ...prev,
-        autoStyleMode: "random",
-        randomStyle: true,
-        activeStyle: pickNextRandomStyle(prev.activeStyle),
-      }));
-      return;
-    }
-
-    if (nextMode === "smart") {
-      manualOverrideKeyRef.current = null;
-      lastSmartPickedKeyRef.current = null;
-      const pick =
-        activeLyrics.lines.length >= 3 && activeTrackKey
-          ? pickSmartStyle({
-              lyricsData: activeLyrics,
-              videoId: activeTrackKey,
-              trackTitle: activePlayback.title,
-              previousStyle: current.activeStyle,
-              pinnedStyles: current.pinnedStyles,
-            })
-          : null;
-      if (pick) {
-        lastSmartPickedKeyRef.current = activeTrackKey;
-        showSmartToast(
-          `✦ Smart · ${pick.metrics.label} (${pick.metrics.medianWps.toFixed(1)} wps) → ${pick.styleLabel}`,
-        );
-        setSettings((prev) => ({
-          ...prev,
-          autoStyleMode: "smart",
-          randomStyle: false,
-          activeStyle: pick.styleId,
-        }));
-      } else {
-        setSettings((prev) => ({
-          ...prev,
-          autoStyleMode: "smart",
-          randomStyle: false,
-        }));
-      }
-      return;
-    }
-
-    setSettings((prev) => ({
-      ...prev,
-      autoStyleMode: "off",
-      randomStyle: false,
-    }));
-  }, [activeLyrics, activePlayback.title, activeTrackKey, pickNextRandomStyle, showSmartToast]);
+    handleSetAutoStyleMode(nextMode);
+  }, [handleSetAutoStyleMode]);
 
   // Load saved per-track offset when active live videoId changes
   useEffect(() => {
@@ -1018,7 +1026,7 @@ function VybrStageApp({
             STYLE_OPTIONS.findIndex((s) => s.id === prev.activeStyle),
           );
           const next = STYLE_OPTIONS[(idx + 1) % STYLE_OPTIONS.length].id;
-          return { ...prev, activeStyle: next };
+          return { ...prev, activeStyle: next, autoStyleMode: "off", randomStyle: false };
         });
       } else if (event.key === "ArrowLeft" || event.key === "[") {
         event.preventDefault();
@@ -1030,7 +1038,7 @@ function VybrStageApp({
           );
           const next =
             STYLE_OPTIONS[(idx - 1 + STYLE_OPTIONS.length) % STYLE_OPTIONS.length].id;
-          return { ...prev, activeStyle: next };
+          return { ...prev, activeStyle: next, autoStyleMode: "off", randomStyle: false };
         });
       } else if (event.key === "s" || event.key === "S" || event.key === ",") {
         event.preventDefault();
@@ -1383,16 +1391,14 @@ function VybrStageApp({
         effectivePalette={effectivePalette}
         trackOffsetSec={trackOffsetSec}
         isDemoMode={isDemoMode}
-        viewMode={viewMode}
         isModalOpen={isSettingsOpen || isStylesOpen}
         isStylesOpen={isStylesOpen}
         touchWakeSignal={touchWakeSignal}
         onSelectStyle={handleManualStyleSelect}
         onOpenStyles={handleOpenStyles}
         onUpdateSettings={handleUpdateSettings}
-        onCycleAutoStyleMode={handleCycleAutoStyleMode}
+        onSetAutoStyleMode={handleSetAutoStyleMode}
         onChangeTrackOffset={handleChangeTrackOffset}
-        onChangeViewMode={setViewMode}
       />
 
       {/* 3C. Shared Visual Style Selector (triggered by Top Island or Bottom Dock) */}

@@ -34,6 +34,7 @@ const FAMILIES: readonly StyleFamily[] = [
   "Motion Scenes",
   "Native Design",
   "Showcase",
+  "Rap",
 ];
 
 function LyricMiniPreview({ id, accent }: { id: StyleId; accent: string }) {
@@ -269,44 +270,6 @@ function LyricMiniPreview({ id, accent }: { id: StyleId; accent: string }) {
           </span>
         </div>
       );
-    case "native-notifications":
-      return (
-        <div
-          style={{
-            fontFamily: sigFont,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: "3px",
-            width: "104px",
-          }}
-        >
-          <div
-            style={{
-              width: "100%",
-              background: "rgba(38,38,42,0.95)",
-              border: "1px solid rgba(255,255,255,0.13)",
-              borderRadius: "7px",
-              padding: "4px 6px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              fontSize: "8px",
-            }}
-          >
-            <span style={{ fontWeight: 600, color: "#fff" }}>new lyric</span>
-            <span style={{ color: "#8E8E93" }}>now</span>
-          </div>
-          <div
-            style={{
-              width: "90%",
-              height: "8px",
-              background: "rgba(38,38,42,0.65)",
-              borderRadius: "5px",
-            }}
-          />
-        </div>
-      );
     case "native-map":
       return (
         <svg width="112" height="44" viewBox="0 0 112 44" aria-hidden="true">
@@ -319,6 +282,191 @@ function LyricMiniPreview({ id, accent }: { id: StyleId; accent: string }) {
             walk · the · bay
           </text>
         </svg>
+      );
+    case "flow-sheet":
+      return (
+        <div
+          style={{
+            fontFamily: sigFont,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+            gap: "4px",
+            fontSize: "9.5px",
+            fontWeight: 700,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "3px" }}>
+            <span style={{ opacity: 0.45 }}>late</span>
+            <span
+              style={{
+                background: "rgba(251, 191, 36, 0.24)",
+                border: "1px solid rgba(251, 191, 36, 0.6)",
+                borderRadius: "4px",
+                padding: "0 4px",
+                color: "#fde68a",
+              }}
+            >
+              night
+            </span>
+            <span style={{ fontSize: "9px" }}>🌙</span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "3px" }}>
+            <span
+              style={{
+                background: "rgba(56, 189, 248, 0.24)",
+                border: "1px solid rgba(56, 189, 248, 0.6)",
+                borderRadius: "4px",
+                padding: "0 4px",
+                color: "#bae6fd",
+              }}
+            >
+              light
+            </span>
+            <span style={{ opacity: 0.85 }}>burns</span>
+            <span
+              style={{
+                background: "rgba(251, 191, 36, 0.24)",
+                border: "1px solid rgba(251, 191, 36, 0.6)",
+                borderRadius: "4px",
+                padding: "0 4px",
+                color: "#fde68a",
+              }}
+            >
+              bright
+            </span>
+          </div>
+        </div>
+      );
+    case "flow-rail":
+      return (
+        <div
+          style={{
+            fontFamily: sigFont,
+            position: "relative",
+            width: "112px",
+            height: "36px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "6px",
+            fontSize: "10.5px",
+            fontWeight: 800,
+            overflow: "hidden",
+            maskImage: "linear-gradient(to right, transparent, #000 18%, #000 82%, transparent)",
+            WebkitMaskImage: "linear-gradient(to right, transparent, #000 18%, #000 82%, transparent)",
+          }}
+        >
+          <span style={{ opacity: 0.32 }}>run</span>
+          <span style={{ color: "#fff", transform: "scale(1.1)" }}>fast</span>
+          <span style={{ opacity: 0.58 }}>now</span>
+          <span
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              left: "40%",
+              top: "4px",
+              bottom: "4px",
+              width: "1.5px",
+              background: accent,
+              boxShadow: `0 0 6px ${accent}`,
+            }}
+          />
+        </div>
+      );
+    case "punchline":
+      return (
+        <div
+          style={{
+            fontFamily: sigFont,
+            position: "relative",
+            width: "108px",
+            height: "42px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <span
+            style={{
+              fontSize: "16px",
+              fontWeight: 900,
+              letterSpacing: "-0.04em",
+              color: "#fff",
+            }}
+          >
+            CROWN
+          </span>
+          <span
+            style={{
+              position: "absolute",
+              top: "2px",
+              right: "4px",
+              fontSize: "8.5px",
+              fontWeight: 800,
+              fontStyle: "italic",
+              color: "transparent",
+              WebkitTextStroke: "0.7px rgba(255,255,255,0.65)",
+              transform: "rotate(9deg)",
+            }}
+          >
+            (yeah)
+          </span>
+        </div>
+      );
+    case "bar-grid":
+      return (
+        <div
+          style={{
+            fontFamily: sigFont,
+            width: "110px",
+            display: "flex",
+            flexDirection: "column",
+            fontSize: "8.5px",
+            fontWeight: 700,
+          }}
+        >
+          <div
+            style={{
+              position: "relative",
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "4px 2px",
+              borderTop: "1px solid rgba(255,255,255,0.1)",
+              background: `linear-gradient(to right, ${accent}22 0%, ${accent}22 58%, transparent 58%)`,
+            }}
+          >
+            <span style={{ fontFamily: "monospace", color: accent, fontSize: "7.5px" }}>01</span>
+            <span style={{ color: "#fff" }}>bars on</span>
+            <span style={{ opacity: 0.35 }}>loop</span>
+            <span
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                left: "58%",
+                top: 0,
+                bottom: 0,
+                width: "1.5px",
+                background: accent,
+              }}
+            />
+          </div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "4px 2px",
+              borderTop: "1px solid rgba(255,255,255,0.08)",
+              borderBottom: "1px solid rgba(255,255,255,0.08)",
+              opacity: 0.38,
+            }}
+          >
+            <span style={{ fontFamily: "monospace", fontSize: "7.5px" }}>02</span>
+            <span>next bar ready</span>
+          </div>
+        </div>
       );
   }
 }

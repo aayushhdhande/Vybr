@@ -3,7 +3,6 @@ import {
   type AccentPalette,
   type AmbientBorderMode,
   type ArtworkStyleId,
-  type AutoStyleMode,
   type BorderMode,
   type BorderReactivity,
   type MicrodotsSubMode,
@@ -38,9 +37,12 @@ export const STYLE_OPTIONS: ReadonlyArray<StyleOption> = [
   { id: "messages", label: "Messages", family: "Native Design", tagline: "Chat thread bubbles" },
   { id: "native-map", label: "Native Design Map", family: "Native Design", tagline: "Walk across San Francisco" },
   { id: "native-money", label: "Native Design Money", family: "Native Design", tagline: "Song as a run of payments" },
-  { id: "native-notifications", label: "Native Design Notifications", family: "Native Design", tagline: "Lock-screen banners & widgets" },
   { id: "cutout", label: "Cutout", family: "Showcase", tagline: "Zine collage tiles" },
   { id: "wall", label: "Wall", family: "Showcase", tagline: "Edge-to-edge editorial flow" },
+  { id: "flow-sheet", label: "Flow Sheet", family: "Rap", tagline: "Rhyme-scheme highlighter" },
+  { id: "flow-rail", label: "Flow Rail", family: "Rap", tagline: "High-speed horizontal tape" },
+  { id: "punchline", label: "Punchline", family: "Rap", tagline: "Bold kinetic slam & ad-libs" },
+  { id: "bar-grid", label: "Bar Grid", family: "Rap", tagline: "DAW numbered studio sheet" },
 ];
 
 export const ARTWORK_STYLE_OPTIONS: ReadonlyArray<{
@@ -75,7 +77,6 @@ const VALID_MICRODOTS_MODES = new Set<MicrodotsSubMode>(["bloom", "nodes"]);
 const VALID_BORDER_MODES = new Set<BorderMode>(["revolving", "pulse", "static"]);
 const VALID_AMBIENT_BORDER_MODES = new Set<AmbientBorderMode>(["comet", "dual", "off"]);
 const VALID_BORDER_REACTIVITIES = new Set<BorderReactivity>(["cadence", "calm"]);
-const VALID_AUTO_STYLE_MODES = new Set<AutoStyleMode>(["off", "random", "smart"]);
 
 export function roundOffset(val: number, min = -2.0, max = 2.0): number {
   if (!Number.isFinite(val)) return 0;
@@ -136,26 +137,15 @@ export function loadSettings(): VybrSettings {
     const savedBorder: Partial<VybrSettings["border"]> =
       parsed.border && typeof parsed.border === "object" ? parsed.border : {};
 
-    const resolvedRandom =
-      typeof parsed.randomStyle === "boolean"
-        ? parsed.randomStyle
-        : DEFAULT_SETTINGS.randomStyle;
-    const resolvedAutoMode: AutoStyleMode = VALID_AUTO_STYLE_MODES.has(
-      parsed.autoStyleMode as AutoStyleMode,
-    )
-      ? (parsed.autoStyleMode as AutoStyleMode)
-      : resolvedRandom
-        ? "random"
-        : "off";
-
+    // Always start each app relaunch in default Smart mode (Manual / Random stay active for the session)
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
       activeStyle: VALID_STYLES.has(parsed.activeStyle as StyleId)
         ? (parsed.activeStyle as StyleId)
         : DEFAULT_SETTINGS.activeStyle,
-      randomStyle: resolvedAutoMode === "random",
-      autoStyleMode: resolvedAutoMode,
+      randomStyle: false,
+      autoStyleMode: "smart",
       pinnedStyles: Array.isArray(parsed.pinnedStyles)
         ? parsed.pinnedStyles.filter((s): s is StyleId =>
             VALID_STYLES.has(s as StyleId),

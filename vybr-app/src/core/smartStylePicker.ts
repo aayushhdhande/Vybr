@@ -1,11 +1,15 @@
 import { STYLE_OPTIONS } from "./settingsStore";
+import { getRhymeKey, parseBarTokens } from "../styles/rap/rapHelpers";
 import type { LyricsData, StyleId } from "../types/vybr";
 
-export type PacingTier = "rap" | "fast" | "mid" | "slow";
+export type PacingTier = "rap-fast" | "rap-lyrical" | "fast" | "mid" | "slow";
 
 export interface TrackPacingMetrics {
   tier: PacingTier;
   label: string;
+  isRapTrack: boolean;
+  rhymeRatio: number;
+  adLibLineCount: number;
   medianWps: number;
   peakWps: number;
   avgWordsPerLine: number;
@@ -18,18 +22,27 @@ export interface SmartStylePick {
   metrics: TrackPacingMetrics;
 }
 
-// Configurable pacing thresholds (words per second)
+// Configurable pacing & rap detection thresholds
 const PACING_THRESHOLDS = {
-  rapMedianWps: 3.8,
-  rapPeakWps: 4.7,
+  rapGuaranteedMedianWps: 3.8,
+  rapGuaranteedPeakWps: 4.7,
+  rapFastMedianWps: 4.0,
+  rapFastPeakWps: 4.8,
+  rapCueMinMedianWps: 2.2,
+  rapCueMedianWps: 3.3,
+  rapCuePeakWps: 4.4,
+  rapCueAvgWordsPerLine: 9.0,
+  rapCueRhymeRatio: 0.5,
+  rapCueAdLibLines: 2,
   fastMedianWps: 2.7,
   midMedianWps: 1.8,
 } as const;
 
-// Candidate style pools per pacing tier (filtered against STYLE_OPTIONS at runtime
-// so removed styles like "butter" are never selected).
-const TIER_POOLS: Record<PacingTier, readonly string[]> = {
-  rap: ["wall", "fisheye", "slot-machine", "kinetic-stack"],
+// Candidate style pools per pacing tier using exact registered StyleId values
+// (filtered against STYLE_OPTIONS at runtime).
+const TIER_POOLS: Record<PacingTier, readonly StyleId[]> = {
+  "rap-fast": ["flow-rail", "punchline", "flow-sheet"],
+  "rap-lyrical": ["flow-sheet", "bar-grid", "punchline", "flow-rail"],
   fast: [
     "native-map",
     "native-money",
@@ -38,12 +51,13 @@ const TIER_POOLS: Record<PacingTier, readonly string[]> = {
     "kinetic-stack",
     "fisheye",
   ],
-  mid: ["butter", "codestyle", "web", "native-notifications", "ship"],
-  slow: ["wall", "ship", "messages", "silk", "branches"],
+  mid: ["codestyle", "web", "flow-sheet", "ship"],
+  slow: ["wall", "ship", "messages", "silk", "branches", "flow-sheet"],
 };
 
 const TIER_LABELS: Record<PacingTier, string> = {
-  rap: "Rap",
+  "rap-fast": "Fast Rap",
+  "rap-lyrical": "Rap",
   fast: "Fast",
   mid: "Mid",
   slow: "Slow",
@@ -91,7 +105,9 @@ export function analyzeTrackPacing(
   }
 
   const wpsValues: number[] = [];
+  const lineRhymeEntries: Array<{ key: string; normWord: string } | null> = [];
   let totalWords = 0;
+  let adLibLineCount = 0;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
@@ -112,11 +128,47 @@ export function analyzeTrackPacing(
 
     wpsValues.push(wordCount / span);
     totalWords += wordCount;
+
+    const parsed = parseBarTokens(line, i);
+    if (parsed.adLibGroups.length > 0) {
+      adLibLineCount += 1;
+    }
+
+    // Use the final non-filler main word as the line's end-rhyme signature
+    let endRhyme: { key: string; normWord: string } | null = null;
+    for (let t = parsed.mainTokens.length - 1; t >= 0; t -= 1) {
+      const tok = parsed.mainTokens[t];
+      const rk = getRhymeKey(tok.text);
+      if (rk.length >= 2) {
+        endRhyme = { key: rk, normWord: tok.normWord };
+        break;
+      }
+    }
+    lineRhymeEntries.push(endRhyme);
   }
 
   if (wpsValues.length < 3) {
     return null;
   }
+
+  // Rhyme ratio: fraction of non-filler lines that share a rhyme key with any
+  // non-identical word in the next 1–2 lines (excludes repeating pop choruses).
+  let nonFillerLineCount = 0;
+  let rhymingLineCount = 0;
+  for (let i = 0; i < lineRhymeEntries.length; i += 1) {
+    const cur = lineRhymeEntries[i];
+    if (!cur) continue;
+    nonFillerLineCount += 1;
+    for (let offset = 1; offset <= 2 && i + offset < lineRhymeEntries.length; offset += 1) {
+      const nxt = lineRhymeEntries[i + offset];
+      if (nxt && nxt.key === cur.key && nxt.normWord !== cur.normWord) {
+        rhymingLineCount += 1;
+        break;
+      }
+    }
+  }
+  const rhymeRatio =
+    nonFillerLineCount > 0 ? rhymingLineCount / nonFillerLineCount : 0;
 
   wpsValues.sort((a, b) => a - b);
 
@@ -124,12 +176,37 @@ export function analyzeTrackPacing(
   const peakWps = percentile(wpsValues, 0.9);
   const avgWordsPerLine = totalWords / wpsValues.length;
 
-  let tier: PacingTier;
+  let rapCueScore = 0;
   if (
-    medianWps >= PACING_THRESHOLDS.rapMedianWps ||
-    peakWps >= PACING_THRESHOLDS.rapPeakWps
+    medianWps >= PACING_THRESHOLDS.rapCueMedianWps ||
+    peakWps >= PACING_THRESHOLDS.rapCuePeakWps
   ) {
-    tier = "rap";
+    rapCueScore += 1;
+  }
+  if (avgWordsPerLine >= PACING_THRESHOLDS.rapCueAvgWordsPerLine) {
+    rapCueScore += 1;
+  }
+  if (rhymeRatio >= PACING_THRESHOLDS.rapCueRhymeRatio) {
+    rapCueScore += 1;
+  }
+  if (adLibLineCount >= PACING_THRESHOLDS.rapCueAdLibLines) {
+    rapCueScore += 1;
+  }
+
+  const isGuaranteedRap =
+    medianWps >= PACING_THRESHOLDS.rapGuaranteedMedianWps ||
+    peakWps >= PACING_THRESHOLDS.rapGuaranteedPeakWps;
+  const isRapTrack =
+    isGuaranteedRap ||
+    (medianWps >= PACING_THRESHOLDS.rapCueMinMedianWps && rapCueScore >= 2);
+
+  let tier: PacingTier;
+  if (isRapTrack) {
+    tier =
+      medianWps >= PACING_THRESHOLDS.rapFastMedianWps ||
+      peakWps >= PACING_THRESHOLDS.rapFastPeakWps
+        ? "rap-fast"
+        : "rap-lyrical";
   } else if (medianWps >= PACING_THRESHOLDS.fastMedianWps) {
     tier = "fast";
   } else if (medianWps >= PACING_THRESHOLDS.midMedianWps) {
@@ -141,6 +218,9 @@ export function analyzeTrackPacing(
   return {
     tier,
     label: TIER_LABELS[tier],
+    isRapTrack,
+    rhymeRatio: Math.round(rhymeRatio * 100) / 100,
+    adLibLineCount,
     medianWps: Math.round(medianWps * 10) / 10,
     peakWps: Math.round(peakWps * 10) / 10,
     avgWordsPerLine: Math.round(avgWordsPerLine * 10) / 10,

@@ -1250,6 +1250,18 @@ export function SettingsPanel({
             />
           </div>
 
+          <div className="lg-row">
+            <span className="lg-label">Lightweight / Eco Mode</span>
+            <MacToggleSwitch
+              label="Lightweight / Eco Mode"
+              checked={settings.lightweightMode}
+              accent={accent}
+              onChange={(lightweightMode) =>
+                onUpdateSettings((prev) => ({ ...prev, lightweightMode }))
+              }
+            />
+          </div>
+
           {onStartLanHost && onStopLanHost && (
             <div className="lg-row" style={{ gap: "10px" }}>
               <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>

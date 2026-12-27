@@ -52,6 +52,10 @@ import "@fontsource/jetbrains-mono/600.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "@fontsource/jetbrains-mono/800.css";
 
+import "@fontsource/syne/600.css";
+import "@fontsource/syne/700.css";
+import "@fontsource/syne/800.css";
+
 import type { StyleId } from "../types/vybr";
 
 export type FontId =
@@ -63,7 +67,8 @@ export type FontId =
   | "avenir"
   | "futura"
   | "didot"
-  | "mono";
+  | "mono"
+  | "syne";
 
 export interface FontEntry {
   id: FontId;
@@ -137,6 +142,13 @@ export const FONT_REGISTRY: ReadonlyArray<FontEntry> = [
     stack: '"JetBrains Mono", "Cascadia Code", monospace',
     hint: "Developer monospace",
   },
+  {
+    id: "syne",
+    label: "Wide Display",
+    shortName: "Syne",
+    stack: '"Syne", "Archivo", "Segoe UI", sans-serif',
+    hint: "Bold wide poster display",
+  },
 ];
 
 const FONT_BY_ID = new Map<FontId, FontEntry>(
@@ -161,7 +173,10 @@ export const STYLE_DEFAULT_FONT: Record<StyleId, Exclude<FontId, "auto">> = {
   messages: "sf-pro",
   "native-map": "sf-pro",
   "native-money": "sf-pro",
-  "native-notifications": "sf-pro",
+  "flow-sheet": "helvetica",
+  "flow-rail": "futura",
+  punchline: "syne",
+  "bar-grid": "sf-pro",
 };
 
 /**
@@ -256,6 +271,7 @@ export function preloadBundledFonts(): void {
     '700 16px "Bricolage Grotesque"',
     '800 16px "Bricolage Grotesque"',
     '700 16px "Syne"',
+    '800 16px "Syne"',
   ];
   for (const spec of specs) {
     void document.fonts.load(spec).catch(() => {});
