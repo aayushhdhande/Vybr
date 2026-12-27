@@ -227,6 +227,8 @@ export const ShipStyle: FC<RendererProps> = ({
                     ? "vybr-ship-line--far"
                     : "vybr-ship-line--hidden";
 
+              const isInWindow = distBack >= -1 && distBack <= 3;
+
               return (
                 <div
                   key={`${videoId ?? "d"}-${lineIdx}-${line.id}`}
@@ -236,43 +238,45 @@ export const ShipStyle: FC<RendererProps> = ({
                   className={`vybr-ship-line ${lineStateClass}`}
                   aria-hidden={!isCurrentLine}
                 >
-                  {words.map((w, wIdx) => {
-                    const isUpcoming =
-                      isFutureLine ||
-                      (isCurrentLine &&
-                        activeLineIndex >= 0 &&
-                        hasNativeWords &&
-                        wIdx > clampedWord);
+                  {isInWindow
+                    ? words.map((w, wIdx) => {
+                        const isUpcoming =
+                          isFutureLine ||
+                          (isCurrentLine &&
+                            activeLineIndex >= 0 &&
+                            hasNativeWords &&
+                            wIdx > clampedWord);
 
-                    const isActiveWord =
-                      isCurrentLine &&
-                      activeLineIndex >= 0 &&
-                      hasNativeWords &&
-                      wIdx === clampedWord;
+                        const isActiveWord =
+                          isCurrentLine &&
+                          activeLineIndex >= 0 &&
+                          hasNativeWords &&
+                          wIdx === clampedWord;
 
-                    const emoji = emojis[wIdx] ?? null;
-                    const wordStateClass = isUpcoming
-                      ? "vybr-ship-word--upcoming"
-                      : isActiveWord
-                        ? "vybr-ship-word--active"
-                        : isCurrentLine
-                          ? "vybr-ship-word--settled"
-                          : "vybr-ship-word--past";
+                        const emoji = emojis[wIdx] ?? null;
+                        const wordStateClass = isUpcoming
+                          ? "vybr-ship-word--upcoming"
+                          : isActiveWord
+                            ? "vybr-ship-word--active"
+                            : isCurrentLine
+                              ? "vybr-ship-word--settled"
+                              : "vybr-ship-word--past";
 
-                    return (
-                      <span
-                        key={`${lineIdx}-${wIdx}`}
-                        className={`vybr-ship-word ${wordStateClass}`}
-                      >
-                        {w.text}
-                        {emoji && (
-                          <span className="vybr-ship-emoji" aria-hidden="true">
-                            {emoji}
+                        return (
+                          <span
+                            key={`${lineIdx}-${wIdx}`}
+                            className={`vybr-ship-word ${wordStateClass}`}
+                          >
+                            {w.text}
+                            {emoji && (
+                              <span className="vybr-ship-emoji" aria-hidden="true">
+                                {emoji}
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                    );
-                  })}
+                        );
+                      })
+                    : null}
                 </div>
               );
             })}
