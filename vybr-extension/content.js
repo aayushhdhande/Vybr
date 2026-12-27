@@ -350,6 +350,19 @@
     return meta;
   }
 
+  function armProgressFailSafe() {
+    if (progressFailSafeTimer !== null) {
+      clearTimeout(progressFailSafeTimer);
+    }
+    progressFailSafeTimer = setTimeout(() => {
+      progressFailSafeTimer = null;
+      if (!hasAudioProgressed) {
+        hasAudioProgressed = true;
+        emitState(false);
+      }
+    }, 3050);
+  }
+
   function getMetadata(forceRefresh) {
     const now = performance.now();
     const inPostSwitchWindow = now - videoIdChangedPerfMs < 2000;
@@ -370,20 +383,13 @@
       cachedFirstVocalSec = null;
       cleanupTextTrackListener();
 
-      // Arm safe pre-audio gate (never deadlocks: flips true on +0.04s progress or 1200ms failsafe)
+      // Arm safe pre-audio gate (never deadlocks: flips true on +0.04s progress or 3050ms failsafe)
       const video = findVideo();
       const vTime = video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
       hasAudioProgressed = false;
       trackLoadPerfNow = now;
       initialTrackTime = vTime;
-      if (progressFailSafeTimer !== null) clearTimeout(progressFailSafeTimer);
-      progressFailSafeTimer = setTimeout(() => {
-        progressFailSafeTimer = null;
-        if (!hasAudioProgressed) {
-          hasAudioProgressed = true;
-          emitState(false);
-        }
-      }, 3050);
+      armProgressFailSafe();
 
       // Stale previous-track currentTime guard (only when switching from a non-null previous track)
       if (
@@ -542,6 +548,9 @@
 
     // Flip pre-audio gate immediately once real audio advances or 3000ms failsafe hits
     if (!hasAudioProgressed) {
+      if (!Number.isFinite(initialTrackTime) || currentTime < initialTrackTime - 0.5) {
+        initialTrackTime = currentTime;
+      }
       if (
         currentTime > initialTrackTime + 0.04 ||
         performance.now() - trackLoadPerfNow > 3000
@@ -621,18 +630,22 @@
       if (!video) return;
 
       const curTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      if (
-        !hasAudioProgressed &&
-        (curTime > initialTrackTime + 0.04 ||
-          performance.now() - trackLoadPerfNow > 3000)
-      ) {
-        hasAudioProgressed = true;
-        if (progressFailSafeTimer !== null) {
-          clearTimeout(progressFailSafeTimer);
-          progressFailSafeTimer = null;
+      if (!hasAudioProgressed) {
+        if (!Number.isFinite(initialTrackTime) || curTime < initialTrackTime - 0.5) {
+          initialTrackTime = curTime;
         }
-        emitState(false);
-        return;
+        if (
+          curTime > initialTrackTime + 0.04 ||
+          performance.now() - trackLoadPerfNow > 3000
+        ) {
+          hasAudioProgressed = true;
+          if (progressFailSafeTimer !== null) {
+            clearTimeout(progressFailSafeTimer);
+            progressFailSafeTimer = null;
+          }
+          emitState(false);
+          return;
+        }
       }
       if (
         isBuffering &&
@@ -666,6 +679,9 @@
     }
     if (type === "playing") {
       isBuffering = false;
+      if (!hasAudioProgressed && progressFailSafeTimer === null) {
+        armProgressFailSafe();
+      }
       emitState(false);
       scheduleConfirmPush();
       return;
@@ -698,6 +714,7 @@
         initialTrackTime = v && Number.isFinite(v.currentTime) ? v.currentTime : 0;
         hasAudioProgressed = false;
         trackLoadPerfNow = performance.now();
+        armProgressFailSafe();
       }
       emitState(true);
       return;
@@ -711,6 +728,7 @@
       hasAudioProgressed = false;
       trackLoadPerfNow = performance.now();
       initialTrackTime = 0;
+      armProgressFailSafe();
       return;
     }
     emitState(false);
