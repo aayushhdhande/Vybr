@@ -1,10 +1,5 @@
 .vybr-cutout-stage {
   --tilt-mult: 1;
-  --cutout-base-size: clamp(
-    20px,
-    calc(min(4vw, 6vh) * var(--vybr-text-scale, 1) * var(--line-density-scale, 1)),
-    80px
-  );
   position: relative;
   box-sizing: border-box;
   width: 100%;
@@ -20,63 +15,111 @@
 }
 
 .vybr-cutout-collage {
+  --cutout-base-size: clamp(
+    20px,
+    calc(min(4vw, 6vh) * var(--vybr-text-scale, 1) * var(--line-density-scale, 1)),
+    80px
+  );
+  position: relative;
+  z-index: 2;
   width: min(1140px, 86vw);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  column-gap: clamp(10px, 1.3vw, 22px);
-  row-gap: clamp(14px, 1.9vh, 26px);
+  column-gap: clamp(14px, 1.8vw, 28px);
+  row-gap: clamp(18px, 2.4vh, 32px);
   font-size: var(--cutout-base-size);
 }
 
-/* Outer slot: layout reservation, active-word emphasis, breath-hold opacity */
+/* Outgoing line fades cleanly upward behind the incoming row and unmounts */
+.vybr-cutout-collage.is-exiting {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  animation: vybrCutoutLineExit 280ms ease-out forwards;
+}
+
+@keyframes vybrCutoutLineExit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+/* Outer slot: pre-reserved layout box + subtle active-word lift */
 .cutout-slot {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   z-index: 1;
-  opacity: 0.9;
+  opacity: 0.94;
   transform: translate3d(0, calc(var(--offset-y-em, 0) * 1em), 0) scale(1);
   transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease-out;
+    transform 240ms ease-out,
+    opacity 240ms ease-out;
 }
 
 .cutout-slot.is-active {
   z-index: 3;
   opacity: 1;
-  transform: translate3d(0, calc(var(--offset-y-em, 0) * 1em), 0) scale(1.06);
+  transform: translate3d(0, calc(var(--offset-y-em, 0) * 1em), 0) scale(1.04);
 }
 
 .vybr-cutout-collage.is-breath-hold .cutout-slot {
-  opacity: 0.52;
+  opacity: 0.56;
 }
 
-/* Inner tile: hidden-to-slam one-shot entrance ONLY */
+/* Inner tile: smooth GPU paper-sticker place-down (no stray tape/backing box) */
 .cutout-tile {
   position: relative;
   display: inline-block;
-  padding: 0.16em 0.4em;
-  border-radius: 3px;
+  padding: 0.16em 0.42em;
+  border-radius: 4px;
   line-height: 1.12;
   white-space: nowrap;
   background-image: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.09) 0%,
-    rgba(0, 0, 0, 0.06) 100%
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(0, 0, 0, 0.05) 100%
   );
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   opacity: 0;
   pointer-events: none;
+  transform: translate3d(0, -10px, 0) scale(calc(var(--word-scale, 1) * 1.06))
+    rotate(calc(var(--tilt, 0deg) * 1.4));
   will-change: transform, opacity;
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 240ms ease-out,
+    box-shadow 240ms ease-out;
 }
 
 .cutout-tile--charcoal {
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    0 12px 28px rgba(0, 0, 0, 0.72);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.cutout-slot.is-revealed .cutout-tile {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(var(--word-scale, 1))
+    rotate(var(--tilt, 0deg));
+}
+
+.cutout-slot.is-active .cutout-tile {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.56);
+}
+
+.cutout-slot.is-active .cutout-tile--charcoal {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 10px 24px rgba(0, 0, 0, 0.56);
 }
 
 .cutout-tile--wrap {
@@ -85,33 +128,39 @@
   max-width: 100%;
 }
 
-.cutout-slot.is-revealed .cutout-tile {
-  animation: vybrCutoutSlam 210ms cubic-bezier(0.2, 1.32, 0.36, 1) both;
+.cutout-emoji {
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 0.84em;
+  margin-left: 0.2em;
+  vertical-align: -0.04em;
+  display: inline-block;
 }
 
-.cutout-tile.has-tape::before {
-  content: "";
-  position: absolute;
-  top: -0.22em;
-  left: 50%;
-  width: 1.45em;
-  height: 0.36em;
-  transform: translateX(-50%) rotate(-4deg);
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 1px;
-  pointer-events: none;
+/* Lightweight / Eco mode: fast opacity fade only, no transform drop */
+.vybr-cutout-stage.is-eco .cutout-slot {
+  transform: translate3d(0, calc(var(--offset-y-em, 0) * 1em), 0);
+  transition: opacity 160ms ease-out;
 }
 
-@keyframes vybrCutoutSlam {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, -16px, 0) scale(calc(var(--word-scale, 1) * 1.24))
-      rotate(calc(var(--tilt-deg, 0) * var(--tilt-mult, 1) * 1.85deg));
+.vybr-cutout-stage.is-eco .cutout-tile {
+  transform: translate3d(0, 0, 0) scale(var(--word-scale, 1))
+    rotate(var(--tilt, 0deg));
+  transition: opacity 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vybr-cutout-collage.is-exiting {
+    animation: none;
+    display: none;
   }
-  100% {
-    opacity: 1;
+  .cutout-slot {
+    transform: translate3d(0, calc(var(--offset-y-em, 0) * 1em), 0) !important;
+    transition: opacity 140ms ease-out;
+  }
+  .cutout-tile {
     transform: translate3d(0, 0, 0) scale(var(--word-scale, 1))
-      rotate(calc(var(--tilt-deg, 0) * var(--tilt-mult, 1) * 1deg));
+      rotate(var(--tilt, 0deg)) !important;
+    transition: opacity 140ms ease-out;
   }
 }
 
@@ -119,6 +168,13 @@
 @media (max-width: 560px) {
   .vybr-cutout-stage {
     --tilt-mult: 0.65;
+    padding: calc(var(--safe-top, 0px) + 74px)
+      max(16px, calc(var(--safe-right, 0px) + 12px))
+      calc(var(--safe-bottom, 0px) + 32px)
+      max(16px, calc(var(--safe-left, 0px) + 12px));
+  }
+
+  .vybr-cutout-collage {
     --cutout-base-size: clamp(
       18px,
       min(
@@ -127,17 +183,10 @@
       ),
       46px
     );
-    padding: calc(var(--safe-top, 0px) + 74px)
-      max(16px, calc(var(--safe-right, 0px) + 12px))
-      calc(var(--safe-bottom, 0px) + 32px)
-      max(16px, calc(var(--safe-left, 0px) + 12px));
-  }
-
-  .vybr-cutout-collage {
     width: 100%;
     max-width: calc(100vw - 32px);
-    column-gap: clamp(6px, 2vw, 12px);
-    row-gap: clamp(10px, 2.2vh, 18px);
+    column-gap: clamp(8px, 2.4vw, 14px);
+    row-gap: clamp(12px, 2.6vh, 20px);
   }
 
   .cutout-tile {
@@ -150,6 +199,13 @@
 /* Short landscape phone */
 @media (max-height: 500px) {
   .vybr-cutout-stage {
+    padding: calc(var(--safe-top, 0px) + 56px)
+      max(24px, calc(var(--safe-right, 0px) + 16px))
+      calc(var(--safe-bottom, 0px) + 20px)
+      max(24px, calc(var(--safe-left, 0px) + 16px));
+  }
+
+  .vybr-cutout-collage {
     --cutout-base-size: clamp(
       16px,
       min(
@@ -158,14 +214,7 @@
       ),
       42px
     );
-    padding: calc(var(--safe-top, 0px) + 56px)
-      max(24px, calc(var(--safe-right, 0px) + 16px))
-      calc(var(--safe-bottom, 0px) + 20px)
-      max(24px, calc(var(--safe-left, 0px) + 16px));
-  }
-
-  .vybr-cutout-collage {
-    row-gap: clamp(8px, 2.4dvh, 14px);
-    column-gap: clamp(8px, 1.5vw, 14px);
+    row-gap: clamp(10px, 2.6dvh, 16px);
+    column-gap: clamp(10px, 1.8vw, 16px);
   }
 }

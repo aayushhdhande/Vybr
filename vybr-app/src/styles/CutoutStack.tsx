@@ -1,7 +1,15 @@
-import { type CSSProperties, type FC, useMemo } from "react";
-import { resolveStyleFont } from "./fontRegistry";
+import {
+  type CSSProperties,
+  type FC,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { resolvePhraseEmojis } from "../core/iconMap";
-import type { RendererProps } from "../types/vybr";
+import type { LyricLine, RendererProps } from "../types/vybr";
+import { resolveStyleFont } from "./fontRegistry";
+import { usePrefersReducedMotion } from "./styleUtils";
 import "./CutoutStack.css";
 
 type TileTheme = "newsprint" | "stark" | "charcoal" | "primary" | "secondary";
@@ -14,7 +22,15 @@ interface TileTraits {
   tiltDeg: number;
   wordScale: number;
   offsetYEm: number;
-  hasTape: boolean;
+}
+
+interface LineCollageData {
+  lineIdx: number;
+  videoId: string | null;
+  words: string[];
+  emojis: Array<string | null>;
+  tiles: TileTraits[];
+  densityScale: number;
 }
 
 const ALL_THEMES: readonly TileTheme[] = [
@@ -81,7 +97,6 @@ function resolveFontStyle(
   const isAuto = !userFontFamily || userFontFamily === "auto";
   const resolved = resolveStyleFont("cutout", userFontFamily);
 
-  // When the user explicitly overrides the font, apply it uniformly across every tile.
   if (!isAuto) {
     return {
       fontFamily: resolved,
@@ -128,6 +143,111 @@ function resolveFontStyle(
   };
 }
 
+function buildLineCollageData(
+  videoId: string | null,
+  lineIdx: number,
+  line: LyricLine,
+): LineCollageData {
+  const words =
+    line.words.length > 0
+      ? line.words.map((w) => w.text)
+      : line.text.trim().split(/\s+/).filter(Boolean);
+
+  const emojis =
+    words.length > 0
+      ? resolvePhraseEmojis(
+          words.map((text, idx) => ({
+            text,
+            lineIdx,
+            explicitIconKey: line.words[idx]?.iconKey,
+          })),
+        )
+      : [];
+
+  const tiles: TileTraits[] = [];
+  let prevTheme: TileTheme | null = null;
+  let prevFont: FontSlot | null = null;
+
+  for (let wordIdx = 0; wordIdx < words.length; wordIdx += 1) {
+    const wordText = words[wordIdx];
+    const rng = {
+      value: hashSeed(`${videoId ?? "demo"}-${lineIdx}-${wordIdx}-${wordText}`),
+    };
+
+    let theme = pickWeightedTheme(nextRand(rng));
+    if (theme === prevTheme) {
+      const candidates = ALL_THEMES.filter((t) => t !== prevTheme);
+      theme = candidates[Math.floor(nextRand(rng) * candidates.length)];
+    }
+
+    let fontSlot = Math.floor(nextRand(rng) * 4) as FontSlot;
+    if (fontSlot === prevFont) {
+      fontSlot = ((fontSlot + 1 + Math.floor(nextRand(rng) * 3)) % 4) as FontSlot;
+    }
+
+    const italic = fontSlot === 1 && nextRand(rng) < 0.48;
+    const isLong = wordText.length >= 11;
+    const sign = wordIdx % 2 === 0 ? -1 : 1;
+    const rawTilt = 1.4 + nextRand(rng) * 3.0;
+    const tiltDeg = Number((sign * (isLong ? Math.min(rawTilt, 2.0) : rawTilt)).toFixed(2));
+
+    const rawScale = 0.94 + nextRand(rng) * 0.14;
+    const wordScale = Number((isLong ? Math.min(rawScale, 1.0) : rawScale).toFixed(3));
+
+    const offsetYEm = Number((-0.08 + nextRand(rng) * 0.16).toFixed(3));
+
+    tiles.push({
+      theme,
+      fontSlot,
+      italic,
+      tiltDeg,
+      wordScale,
+      offsetYEm,
+    });
+
+    prevTheme = theme;
+    prevFont = fontSlot;
+  }
+
+  // Guarantee at least one primary accent tile on lines with >= 3 words.
+  if (words.length >= 3 && !tiles.some((t) => t.theme === "primary")) {
+    let bestIdx = 0;
+    let bestLen = -1;
+    for (let i = 0; i < words.length; i += 1) {
+      const cleanLen = words[i].replace(/[^\p{L}\p{N}]/gu, "").length;
+      if (cleanLen > bestLen) {
+        bestLen = cleanLen;
+        bestIdx = i;
+      }
+    }
+    tiles[bestIdx].theme = "primary";
+    if (bestIdx > 0 && tiles[bestIdx - 1].theme === "primary") {
+      tiles[bestIdx - 1].theme = "newsprint";
+    }
+    if (bestIdx + 1 < tiles.length && tiles[bestIdx + 1].theme === "primary") {
+      tiles[bestIdx + 1].theme = "stark";
+    }
+  }
+
+  const wordCount = words.length;
+  const totalChars = line.text.length;
+  const maxWordLen = Math.max(0, ...words.map((w) => w.length));
+
+  let densityScale = 0.72;
+  if (wordCount <= 4 && totalChars <= 26) {
+    densityScale = 1.16;
+  } else if (wordCount <= 8 && totalChars <= 52) {
+    densityScale = 1.0;
+  } else if (wordCount <= 12 && totalChars <= 78) {
+    densityScale = 0.84;
+  }
+  if (maxWordLen >= 14) {
+    densityScale = Math.min(densityScale, 0.8);
+  }
+
+  return { lineIdx, videoId, words, emojis, tiles, densityScale };
+}
+
 export const CutoutStack: FC<RendererProps> = ({
   videoId,
   currentTime,
@@ -137,6 +257,9 @@ export const CutoutStack: FC<RendererProps> = ({
   palette,
   settings,
 }) => {
+  const reducedMotion = usePrefersReducedMotion();
+  const isEco = settings.lightweightMode || reducedMotion;
+
   // Resolve display line and short breath-hold window cleanly on seeks & pauses.
   let displayLineIdx = -1;
   let isBreathHold = false;
@@ -166,139 +289,85 @@ export const CutoutStack: FC<RendererProps> = ({
   const displayLine =
     displayLineIdx >= 0 && displayLineIdx < lines.length ? lines[displayLineIdx] : null;
 
-  const displayWords = useMemo<string[]>(() => {
-    if (!displayLine) return [];
-    if (displayLine.words.length > 0) {
-      return displayLine.words.map((w) => w.text);
-    }
-    return displayLine.text.trim().split(/\s+/).filter(Boolean);
-  }, [displayLine]);
+  const currentData = useMemo<LineCollageData | null>(() => {
+    if (!displayLine || displayLineIdx < 0) return null;
+    const data = buildLineCollageData(videoId, displayLineIdx, displayLine);
+    return data.words.length > 0 ? data : null;
+  }, [videoId, displayLineIdx, displayLine]);
 
-  const wordEmojis = useMemo<Array<string | null>>(() => {
-    if (!displayLine || displayWords.length === 0) return [];
-    const inputs = displayWords.map((text, idx) => ({
-      text,
-      lineIdx: displayLineIdx,
-      explicitIconKey: displayLine.words[idx]?.iconKey,
-    }));
-    return resolvePhraseEmojis(inputs);
-  }, [displayLine, displayLineIdx, displayWords]);
+  // Brief exiting line overlay for clean upward crossfade (unmounted after 290ms).
+  const [exitingData, setExitingData] = useState<LineCollageData | null>(null);
+  const prevDataRef = useRef<LineCollageData | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
 
-  // Precompute deterministic structural tile traits (independent of live colors/fonts).
-  const tiles = useMemo<TileTraits[]>(() => {
-    if (displayLineIdx < 0 || displayWords.length === 0) return [];
+  useEffect(() => {
+    const prev = prevDataRef.current;
+    prevDataRef.current = currentData;
 
-    const result: TileTraits[] = [];
-    let prevTheme: TileTheme | null = null;
-    let prevFont: FontSlot | null = null;
-
-    for (let wordIdx = 0; wordIdx < displayWords.length; wordIdx += 1) {
-      const wordText = displayWords[wordIdx];
-      const rng = { value: hashSeed(`${videoId ?? "demo"}-${displayLineIdx}-${wordIdx}-${wordText}`) };
-
-      let theme = pickWeightedTheme(nextRand(rng));
-      if (theme === prevTheme) {
-        const candidates = ALL_THEMES.filter((t) => t !== prevTheme);
-        theme = candidates[Math.floor(nextRand(rng) * candidates.length)];
-      }
-
-      let fontSlot = Math.floor(nextRand(rng) * 4) as FontSlot;
-      if (fontSlot === prevFont) {
-        fontSlot = ((fontSlot + 1 + Math.floor(nextRand(rng) * 3)) % 4) as FontSlot;
-      }
-
-      const italic = fontSlot === 1 && nextRand(rng) < 0.48;
-      const isLong = wordText.length >= 11;
-      const sign = wordIdx % 2 === 0 ? -1 : 1;
-      const rawTilt = 1.4 + nextRand(rng) * 3.4;
-      const tiltDeg = Number((sign * (isLong ? Math.min(rawTilt, 2.2) : rawTilt)).toFixed(2));
-
-      const rawScale = 0.94 + nextRand(rng) * 0.16;
-      const wordScale = Number((isLong ? Math.min(rawScale, 1.0) : rawScale).toFixed(3));
-
-      const offsetYEm = Number((-0.1 + nextRand(rng) * 0.2).toFixed(3));
-      const hasTape = theme !== "charcoal" && nextRand(rng) < 0.22;
-
-      result.push({
-        theme,
-        fontSlot,
-        italic,
-        tiltDeg,
-        wordScale,
-        offsetYEm,
-        hasTape,
-      });
-
-      prevTheme = theme;
-      prevFont = fontSlot;
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
     }
 
-    // Guarantee at least one primary accent tile on lines with >= 3 words,
-    // highlighting the longest impactful word while respecting anti-repeat.
-    if (displayWords.length >= 3 && !result.some((t) => t.theme === "primary")) {
-      let bestIdx = 0;
-      let bestLen = -1;
-      for (let i = 0; i < displayWords.length; i += 1) {
-        const cleanLen = displayWords[i].replace(/[^\p{L}\p{N}]/gu, "").length;
-        if (cleanLen > bestLen) {
-          bestLen = cleanLen;
-          bestIdx = i;
-        }
-      }
-      result[bestIdx].theme = "primary";
-      if (bestIdx > 0 && result[bestIdx - 1].theme === "primary") {
-        result[bestIdx - 1].theme = "newsprint";
-      }
-      if (bestIdx + 1 < result.length && result[bestIdx + 1].theme === "primary") {
-        result[bestIdx + 1].theme = "stark";
-      }
+    const shouldCrossfade =
+      !isEco &&
+      prev !== null &&
+      prev.videoId === (currentData?.videoId ?? null) &&
+      prev.lineIdx !== (currentData?.lineIdx ?? -1) &&
+      (currentData === null || Math.abs(currentData.lineIdx - prev.lineIdx) <= 2);
+
+    if (shouldCrossfade) {
+      setExitingData(prev);
+      exitTimerRef.current = window.setTimeout(() => {
+        exitTimerRef.current = null;
+        setExitingData(null);
+      }, 290);
+    } else {
+      setExitingData(null);
     }
 
-    return result;
-  }, [videoId, displayLineIdx, displayWords]);
-
-  if (!displayLine || displayWords.length === 0) {
-    return <div className="vybr-cutout-stage" />;
-  }
-
-  const revealedWordIndex =
-    isBreathHold || displayLine.words.length === 0 || activeWordIndex < 0
-      ? displayWords.length - 1
-      : Math.min(activeWordIndex, displayWords.length - 1);
-
-  const wordCount = displayWords.length;
-  const totalChars = displayLine.text.length;
-  const maxWordLen = Math.max(0, ...displayWords.map((w) => w.length));
-
-  let densityScale = 0.72;
-  if (wordCount <= 4 && totalChars <= 26) {
-    densityScale = 1.16;
-  } else if (wordCount <= 8 && totalChars <= 52) {
-    densityScale = 1.0;
-  } else if (wordCount <= 12 && totalChars <= 78) {
-    densityScale = 0.84;
-  }
-  if (maxWordLen >= 14) {
-    densityScale = Math.min(densityScale, 0.8);
-  }
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, [currentData, isEco]);
 
   const stageStyle = {
     "--vybr-text-scale": settings.textScale,
-    "--line-density-scale": densityScale,
   } as CSSProperties;
 
-  return (
-    <div className="vybr-cutout-stage" style={stageStyle}>
+  const renderCollage = (
+    data: LineCollageData,
+    options: {
+      isExiting: boolean;
+      revealedWordIdx: number;
+      breathHold: boolean;
+    },
+  ) => {
+    const collageStyle = {
+      "--line-density-scale": data.densityScale,
+    } as CSSProperties;
+
+    return (
       <div
-        key={`${videoId ?? "none"}-${displayLineIdx}`}
-        className={`vybr-cutout-collage ${isBreathHold ? "is-breath-hold" : ""}`}
+        key={`${options.isExiting ? "exit" : "curr"}-${data.videoId ?? "none"}-${data.lineIdx}`}
+        className={`vybr-cutout-collage ${
+          options.isExiting ? "is-exiting" : "is-current"
+        } ${options.breathHold ? "is-breath-hold" : ""}`}
+        style={collageStyle}
+        aria-hidden={options.isExiting}
       >
-        {displayWords.map((wordText, wordIdx) => {
-          const trait = tiles[wordIdx];
+        {data.words.map((wordText, wordIdx) => {
+          const trait = data.tiles[wordIdx];
           if (!trait) return null;
 
-          const isRevealed = wordIdx <= revealedWordIndex;
-          const isActive = wordIdx === revealedWordIndex && !isBreathHold;
+          const isRevealed = options.isExiting || wordIdx <= options.revealedWordIdx;
+          const isActive =
+            !options.isExiting &&
+            !options.breathHold &&
+            wordIdx === options.revealedWordIdx;
 
           let backgroundColor = "#F4F0E6";
           let color = "#111114";
@@ -318,7 +387,7 @@ export const CutoutStack: FC<RendererProps> = ({
 
           const slotStyle = {
             "--offset-y-em": trait.offsetYEm,
-            "--tilt-deg": trait.tiltDeg,
+            "--tilt": `calc(${trait.tiltDeg}deg * var(--tilt-mult, 1))`,
             "--word-scale": trait.wordScale,
           } as CSSProperties;
 
@@ -332,7 +401,7 @@ export const CutoutStack: FC<RendererProps> = ({
 
           return (
             <span
-              key={`${displayLineIdx}-${wordIdx}`}
+              key={`${data.lineIdx}-${wordIdx}`}
               className={`cutout-slot ${isRevealed ? "is-revealed" : ""} ${
                 isActive ? "is-active" : ""
               }`}
@@ -341,24 +410,13 @@ export const CutoutStack: FC<RendererProps> = ({
               <span
                 className={`cutout-tile ${
                   trait.theme === "charcoal" ? "cutout-tile--charcoal" : ""
-                } ${trait.hasTape ? "has-tape" : ""} ${
-                  isExtremeWord ? "cutout-tile--wrap" : ""
-                }`}
+                } ${isExtremeWord ? "cutout-tile--wrap" : ""}`}
                 style={tileStyle}
               >
                 {wordText}
-                {wordEmojis[wordIdx] && (
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      fontFamily: '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif',
-                      fontSize: "0.84em",
-                      marginLeft: "0.2em",
-                      verticalAlign: "-0.04em",
-                      display: "inline-block",
-                    }}
-                  >
-                    {wordEmojis[wordIdx]}
+                {data.emojis[wordIdx] && (
+                  <span className="cutout-emoji" aria-hidden="true">
+                    {data.emojis[wordIdx]}
                   </span>
                 )}
               </span>
@@ -366,6 +424,33 @@ export const CutoutStack: FC<RendererProps> = ({
           );
         })}
       </div>
+    );
+  };
+
+  const revealedWordIndex =
+    !displayLine || !currentData
+      ? -1
+      : isBreathHold || displayLine.words.length === 0 || activeWordIndex < 0
+        ? currentData.words.length - 1
+        : Math.min(activeWordIndex, currentData.words.length - 1);
+
+  return (
+    <div
+      className={`vybr-cutout-stage ${isEco ? "is-eco" : ""}`}
+      style={stageStyle}
+    >
+      {exitingData &&
+        renderCollage(exitingData, {
+          isExiting: true,
+          revealedWordIdx: exitingData.words.length - 1,
+          breathHold: false,
+        })}
+      {currentData &&
+        renderCollage(currentData, {
+          isExiting: false,
+          revealedWordIdx: revealedWordIndex,
+          breathHold: isBreathHold,
+        })}
     </div>
   );
 };
