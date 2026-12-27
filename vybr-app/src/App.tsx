@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   extractAlbumPalette,
@@ -58,6 +58,8 @@ const EMPTY_LYRICS: LyricsData = {
   wasTransliterated: false,
   lines: [],
 };
+
+const EMPTY_CANDIDATE_INFO = { count: 0, currentIndex: 0 };
 
 export function App() {
   const livePlayback = usePlaybackSync();
@@ -123,9 +125,11 @@ export function App() {
   } | null>(null);
 
   const isDemoMode = settings.demoMode;
-  const activePlayback = isDemoMode
-    ? { ...DEMO_PLAYBACK, isPlaying: demoIsPlaying }
-    : livePlayback;
+  const activePlayback = useMemo(
+    () =>
+      isDemoMode ? { ...DEMO_PLAYBACK, isPlaying: demoIsPlaying } : livePlayback,
+    [isDemoMode, demoIsPlaying, livePlayback],
+  );
   const activeVideoId = isDemoMode ? null : livePlayback.videoId;
   const effectiveOffsetSec = isDemoMode
     ? settings.syncOffsetSec
@@ -984,10 +988,125 @@ export function App() {
   const canSkip =
     isDemoMode || livePlayback.connectionStatus === "active";
 
+  const handleToggleAlbumArt = useCallback(() => {
+    setViewMode((prev) => (prev === "album-art" ? "lyrics" : "album-art"));
+  }, []);
+
+  const handleOpenStyles = useCallback(() => {
+    setIsSettingsOpen(false);
+    setIsStylesOpen(true);
+  }, []);
+
+  const handleCloseStyles = useCallback(() => {
+    setIsStylesOpen(false);
+  }, []);
+
+  const handleToggleSettings = useCallback(() => {
+    setIsStylesOpen(false);
+    setIsSettingsOpen((prev) => !prev);
+  }, []);
+
+  const handleOpenSettings = useCallback(() => {
+    setIsStylesOpen(false);
+    setIsSettingsOpen(true);
+  }, []);
+
+  const handleReturnToLyrics = useCallback(() => {
+    setViewMode("lyrics");
+  }, []);
+
+  const handleUpdateSettings = useCallback(
+    (updater: (prev: VybrSettings) => VybrSettings) => {
+      setSettings(updater);
+    },
+    [],
+  );
+
+  const handleTogglePinStyle = useCallback((styleId: StyleId) => {
+    setSettings((prev) => {
+      const exists = prev.pinnedStyles.includes(styleId);
+      return {
+        ...prev,
+        pinnedStyles: exists
+          ? prev.pinnedStyles.filter((s) => s !== styleId)
+          : [...prev.pinnedStyles, styleId],
+      };
+    });
+  }, []);
+
+  const handleSelectArtworkStyle = useCallback(
+    (artworkStyle: VybrSettings["artworkStyle"]) => {
+      setSettings((prev) => ({ ...prev, artworkStyle }));
+    },
+    [],
+  );
+
+  const handleSelectMicrodotsMode = useCallback(
+    (microdotsMode: VybrSettings["microdotsMode"]) => {
+      setSettings((prev) => ({ ...prev, microdotsMode }));
+    },
+    [],
+  );
+
+  const handlePrevStyleCycle = useCallback(() => {
+    if (activeTrackKey) manualOverrideKeyRef.current = activeTrackKey;
+    setSettings((prev) => {
+      const idx = Math.max(
+        0,
+        STYLE_OPTIONS.findIndex((s) => s.id === prev.activeStyle),
+      );
+      const next =
+        STYLE_OPTIONS[(idx - 1 + STYLE_OPTIONS.length) % STYLE_OPTIONS.length].id;
+      return { ...prev, activeStyle: next };
+    });
+  }, [activeTrackKey]);
+
+  const handleNextStyleCycle = useCallback(() => {
+    if (activeTrackKey) manualOverrideKeyRef.current = activeTrackKey;
+    setSettings((prev) => {
+      const idx = Math.max(
+        0,
+        STYLE_OPTIONS.findIndex((s) => s.id === prev.activeStyle),
+      );
+      const next = STYLE_OPTIONS[(idx + 1) % STYLE_OPTIONS.length].id;
+      return { ...prev, activeStyle: next };
+    });
+  }, [activeTrackKey]);
+
+  const handleCycleBorderMode = useCallback(() => {
+    setSettings((prev) => ({
+      ...prev,
+      borderMode:
+        prev.borderMode === "comet"
+          ? "dual"
+          : prev.borderMode === "dual"
+            ? "off"
+            : "comet",
+    }));
+  }, []);
+
+  const handleToggleDemoMode = useCallback(() => {
+    setSettings((prev) => ({ ...prev, demoMode: !prev.demoMode }));
+  }, []);
+
   const isSyncingLyrics =
     lyricsLoading && !isDemoMode && Boolean(activePlayback.title);
 
   const showAlbumArtOverlay = isSyncingLyrics;
+
+  // Unmount hidden AlbumArtView / CoverArtCanvas after its 620ms slide-out finishes
+  // so zero canvases, observers, or decoded artwork grids sit idle in RAM during lyrics.
+  const [mountAlbumArtOverlay, setMountAlbumArtOverlay] = useState(showAlbumArtOverlay);
+  useEffect(() => {
+    if (showAlbumArtOverlay) {
+      setMountAlbumArtOverlay(true);
+      return;
+    }
+    const id = window.setTimeout(() => {
+      setMountAlbumArtOverlay(false);
+    }, 660);
+    return () => window.clearTimeout(id);
+  }, [showAlbumArtOverlay]);
 
   const lyricsStatusLabel =
     lyricsLoading && !isDemoMode
@@ -1013,42 +1132,12 @@ export function App() {
     onTogglePlay: handleTogglePlay,
     onPrev: handlePrev,
     onNext: handleNext,
-    onPrevStyle: () =>
-      setSettings((prev) => {
-        const idx = Math.max(
-          0,
-          STYLE_OPTIONS.findIndex((s) => s.id === prev.activeStyle),
-        );
-        const next =
-          STYLE_OPTIONS[(idx - 1 + STYLE_OPTIONS.length) % STYLE_OPTIONS.length].id;
-        return { ...prev, activeStyle: next };
-      }),
-    onNextStyle: () =>
-      setSettings((prev) => {
-        const idx = Math.max(
-          0,
-          STYLE_OPTIONS.findIndex((s) => s.id === prev.activeStyle),
-        );
-        const next = STYLE_OPTIONS[(idx + 1) % STYLE_OPTIONS.length].id;
-        return { ...prev, activeStyle: next };
-      }),
-    onCycleBorderMode: () =>
-      setSettings((prev) => ({
-        ...prev,
-        borderMode:
-          prev.borderMode === "comet"
-            ? "dual"
-            : prev.borderMode === "dual"
-              ? "off"
-              : "comet",
-      })),
-    onToggleDemoMode: () =>
-      setSettings((prev) => ({ ...prev, demoMode: !prev.demoMode })),
-    onReturnToLyrics: () => setViewMode("lyrics"),
-    onOpenSettings: () => {
-      setIsStylesOpen(false);
-      setIsSettingsOpen(true);
-    },
+    onPrevStyle: handlePrevStyleCycle,
+    onNextStyle: handleNextStyleCycle,
+    onCycleBorderMode: handleCycleBorderMode,
+    onToggleDemoMode: handleToggleDemoMode,
+    onReturnToLyrics: handleReturnToLyrics,
+    onOpenSettings: handleOpenSettings,
   };
 
   return (
@@ -1097,23 +1186,25 @@ export function App() {
             )}
           </div>
 
-          {/* Album Art Layer — slides smoothly out through the top when lyrics resume */}
-          <div
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: showAlbumArtOverlay ? 11 : 9,
-              transform: showAlbumArtOverlay
-                ? "translate3d(0, 0, 0)"
-                : "translate3d(0, -100%, 0)",
-              opacity: showAlbumArtOverlay ? 1 : 0,
-              transition:
-                "transform 620ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease",
-              pointerEvents: showAlbumArtOverlay ? "auto" : "none",
-            }}
-          >
-            <AlbumArtView {...sharedAlbumArtProps} />
-          </div>
+          {/* Album Art Layer — slides out smoothly then unmounts to free canvas/VRAM */}
+          {mountAlbumArtOverlay && (
+            <div
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: showAlbumArtOverlay ? 11 : 9,
+                transform: showAlbumArtOverlay
+                  ? "translate3d(0, 0, 0)"
+                  : "translate3d(0, -100%, 0)",
+                opacity: showAlbumArtOverlay ? 1 : 0,
+                transition:
+                  "transform 620ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease",
+                pointerEvents: showAlbumArtOverlay ? "auto" : "none",
+              }}
+            >
+              <AlbumArtView {...sharedAlbumArtProps} />
+            </div>
+          )}
         </>
       ) : viewMode === "split" ? (
         <div
@@ -1190,7 +1281,7 @@ export function App() {
         palette={effectivePalette}
         settings={settings}
         trackOffsetSec={trackOffsetSec}
-        candidateInfo={isDemoMode ? { count: 0, currentIndex: 0 } : candidateInfo}
+        candidateInfo={isDemoMode ? EMPTY_CANDIDATE_INFO : candidateInfo}
         providerLabel={isDemoMode ? "Demo" : providerLabel}
         matchInfo={isDemoMode ? null : matchInfo}
         isSettingsOpen={isSettingsOpen}
@@ -1199,25 +1290,17 @@ export function App() {
         viewMode={viewMode}
         touchWakeSignal={touchWakeSignal}
         getCurrentTime={getCurrentTime}
-        onToggleAlbumArt={() =>
-          setViewMode((prev) => (prev === "album-art" ? "lyrics" : "album-art"))
-        }
+        onToggleAlbumArt={handleToggleAlbumArt}
         onTogglePlay={handleTogglePlay}
         onPrev={handlePrev}
         onNext={handleNext}
         onSeek={handleSeek}
         onChangeStyle={handleManualStyleSelect}
-        onOpenStyles={() => {
-          setIsSettingsOpen(false);
-          setIsStylesOpen(true);
-        }}
+        onOpenStyles={handleOpenStyles}
         onChangeTrackOffset={handleChangeTrackOffset}
         onSyncToFirstLine={handleSyncToFirstLine}
         onCycleAltSync={handleCycleAltSync}
-        onToggleSettings={() => {
-          setIsStylesOpen(false);
-          setIsSettingsOpen((prev) => !prev);
-        }}
+        onToggleSettings={handleToggleSettings}
         onMinimize={handleMinimize}
         onToggleFullscreen={handleToggleFullscreen}
         onClose={handleClose}
@@ -1234,11 +1317,8 @@ export function App() {
         isModalOpen={isSettingsOpen || isStylesOpen}
         isStylesOpen={isStylesOpen}
         onSelectStyle={handleManualStyleSelect}
-        onOpenStyles={() => {
-          setIsSettingsOpen(false);
-          setIsStylesOpen(true);
-        }}
-        onUpdateSettings={(updater) => setSettings(updater)}
+        onOpenStyles={handleOpenStyles}
+        onUpdateSettings={handleUpdateSettings}
         onCycleAutoStyleMode={handleCycleAutoStyleMode}
         onChangeTrackOffset={handleChangeTrackOffset}
         onChangeViewMode={setViewMode}
@@ -1257,24 +1337,10 @@ export function App() {
         onSelectLyricStyle={handleManualStyleSelect}
         onToggleRandomStyle={handleCycleAutoStyleMode}
         onCycleAutoStyleMode={handleCycleAutoStyleMode}
-        onTogglePinStyle={(styleId) =>
-          setSettings((prev) => {
-            const exists = prev.pinnedStyles.includes(styleId);
-            return {
-              ...prev,
-              pinnedStyles: exists
-                ? prev.pinnedStyles.filter((s) => s !== styleId)
-                : [...prev.pinnedStyles, styleId],
-            };
-          })
-        }
-        onSelectArtworkStyle={(artworkStyle) =>
-          setSettings((prev) => ({ ...prev, artworkStyle }))
-        }
-        onSelectMicrodotsMode={(microdotsMode) =>
-          setSettings((prev) => ({ ...prev, microdotsMode }))
-        }
-        onClose={() => setIsStylesOpen(false)}
+        onTogglePinStyle={handleTogglePinStyle}
+        onSelectArtworkStyle={handleSelectArtworkStyle}
+        onSelectMicrodotsMode={handleSelectMicrodotsMode}
+        onClose={handleCloseStyles}
       />
 
       {/* 4. Non-Blocking Translucent Settings Popover */}
@@ -1283,7 +1349,7 @@ export function App() {
           settings={settings}
           trackOffsetSec={trackOffsetSec}
           hasActiveLiveTrack={Boolean(activeVideoId)}
-          candidateInfo={isDemoMode ? { count: 0, currentIndex: 0 } : candidateInfo}
+          candidateInfo={isDemoMode ? EMPTY_CANDIDATE_INFO : candidateInfo}
           providerLabel={isDemoMode ? "Demo" : providerLabel}
           durationMismatchSec={isDemoMode ? 0 : durationMismatchSec}
           matchInfo={isDemoMode ? null : matchInfo}
