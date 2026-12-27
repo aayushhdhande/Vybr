@@ -10,6 +10,7 @@ const ALLOWED_LYRICS_PREFIXES: &[&str] = &[
     "https://lyricsplus.prjktla.workers.dev/",
     "https://lyricsplus-seven.vercel.app/",
     "https://lyrics-plus-backend.vercel.app/",
+    "https://api-lyrics.simpmusic.org/",
 ];
 const MAX_ARTWORK_BYTES: usize = 8 * 1024 * 1024;
 const USER_AGENT: &str = "Vybr/1.0.0 (https://github.com/vybr-app)";
@@ -51,6 +52,16 @@ pub async fn fetch_lrclib_json(url: String) -> Result<Option<String>, String> {
     }
 }
 
+fn is_retryable_status(status: StatusCode) -> bool {
+    matches!(
+        status,
+        StatusCode::TOO_MANY_REQUESTS
+            | StatusCode::BAD_GATEWAY
+            | StatusCode::SERVICE_UNAVAILABLE
+            | StatusCode::GATEWAY_TIMEOUT
+    )
+}
+
 #[tauri::command]
 pub async fn fetch_lyrics_api(url: String) -> Result<Option<String>, String> {
     if !ALLOWED_LYRICS_PREFIXES
@@ -60,24 +71,33 @@ pub async fn fetch_lyrics_api(url: String) -> Result<Option<String>, String> {
         return Err("Disallowed lyrics host".to_string());
     }
 
-    let response = client()
-        .get(&url)
-        .timeout(Duration::from_millis(4500))
-        .send()
-        .await
-        .map_err(|err| format!("Lyrics request failed: {err}"))?;
+    for attempt in 0..2 {
+        let response = client()
+            .get(&url)
+            .timeout(Duration::from_millis(4500))
+            .send()
+            .await
+            .map_err(|err| format!("Lyrics request failed: {err}"))?;
 
-    match response.status() {
-        StatusCode::OK => {
-            let body = response
-                .text()
-                .await
-                .map_err(|err| format!("Failed reading lyrics response body: {err}"))?;
-            Ok(Some(body))
+        let status = response.status();
+        match status {
+            StatusCode::OK => {
+                let body = response
+                    .text()
+                    .await
+                    .map_err(|err| format!("Failed reading lyrics response body: {err}"))?;
+                return Ok(Some(body));
+            }
+            StatusCode::NOT_FOUND => return Ok(None),
+            _ if attempt == 0 && is_retryable_status(status) => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                continue;
+            }
+            _ => return Err(format!("Lyrics API returned HTTP {status}")),
         }
-        StatusCode::NOT_FOUND => Ok(None),
-        status => Err(format!("Lyrics API returned HTTP {status}")),
     }
+
+    Err("Lyrics API request exhausted retries".to_string())
 }
 
 #[tauri::command]

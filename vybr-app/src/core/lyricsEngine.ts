@@ -15,6 +15,8 @@ const LYRICSPLUS_MIRRORS = [
 ] as const;
 
 const MISS_CACHE_TTL_MS = 15_000;
+const TRANSIENT_MISS_TTL_MS = 2_000;
+const YT_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 let preferredMirrorIndex = 0;
 
@@ -97,6 +99,7 @@ interface CandidateEntry {
   candidates: UnifiedCandidate[];
   currentIndex: number;
   durationMismatchSec: number;
+  durationDeltaSec: number | null;
   query: NormalizedTrackQuery;
 }
 
@@ -129,8 +132,14 @@ const HARD_REJECT_VERSION_FLAGS = [
   "instrumental",
   "slowed",
   "sped up",
+  "speed up",
+  "reverb",
+  "mash-up",
   "nightcore",
   "8d",
+  "8d audio",
+  "pitched",
+  "lofi flip",
 ] as const;
 
 const SOFT_VERSION_FLAGS = [
@@ -208,6 +217,35 @@ function collapseHinglishVowels(word: string): string {
   return word.replace(/aa/g, "a").replace(/ee/g, "i").replace(/oo/g, "u");
 }
 
+function normalizeHinglishPhonetic(text: string): string {
+  const norm = normalizeBasic(text);
+  if (!norm) return "";
+  return norm
+    .split(" ")
+    .filter(Boolean)
+    .map((word) => {
+      let w = word
+        .replace(/aa/g, "a")
+        .replace(/ee/g, "i")
+        .replace(/oo/g, "u")
+        .replace(/ph/g, "f")
+        .replace(/kh/g, "k")
+        .replace(/gh/g, "g")
+        .replace(/bh/g, "b")
+        .replace(/dh/g, "d")
+        .replace(/th/g, "t")
+        .replace(/sh/g, "s")
+        .replace(/q/g, "k")
+        .replace(/z/g, "j")
+        .replace(/v/g, "w");
+      if (w.length >= 4 && w.endsWith("h")) {
+        w = w.slice(0, -1);
+      }
+      return w;
+    })
+    .join(" ");
+}
+
 function detectVersionFlags(text: string): Set<string> {
   const norm = normalizeBasic(text);
   const flags = new Set<string>();
@@ -269,12 +307,13 @@ export function cleanTrackTitle(rawTitle: string): string {
 
 function stripKnownQualifiers(cleanedTitle: string): string {
   const stripped = stripDiacriticsAndSymbols(cleanedTitle)
+    .replace(/\s*\|\s*full\s*song\b.*$/i, "")
     .replace(
-      /\s*[\[(]\s*(?:from\b[^\]\)]*|feat\.?\s+[^\]\)]+|ft\.?\s+[^\]\)]+|featuring\s+[^\]\)]+|with\s+[^\]\)]+|original\s+motion\s+picture[^\]\)]*|soundtrack[^\]\)]*|deluxe[^\]\)]*|remaster(?:ed)?[^\]\)]*|radio\s+edit|single\s+version|explicit|clean)\s*[\])]/gi,
+      /\s*[\[(]\s*(?:from\s+["'][^"']*["']|from\b[^\]\)]*|feat\.?\s+[^\]\)]+|ft\.?\s+[^\]\)]+|featuring\s+[^\]\)]+|with\s+[^\]\)]+|original\s+motion\s+picture[^\]\)]*|soundtrack[^\]\)]*|deluxe[^\]\)]*|remaster(?:ed)?[^\]\)]*|radio\s+edit|single\s+version|explicit|clean|full\s+audio|full\s+video\s+song|lyrical\s+video|audio\s+song|video\s+song|reprise|bonus\s+track|jukebox)\s*[\])]/gi,
       "",
     )
     .replace(
-      /\s*-\s*(?:from\b.*|single|radio\s+edit|remaster(?:ed)?\b.*|original\s+motion\s+picture\b.*|deluxe\b.*)$/i,
+      /\s*-\s*(?:from\b.*|single|radio\s+edit|remaster(?:ed)?\b.*|original\s+motion\s+picture\s+soundtrack\b.*|original\s+motion\s+picture\b.*|deluxe\b.*|reprise\b.*|bonus\s+track\b.*|jukebox\b.*)$/i,
       "",
     )
     .replace(/\s+(?:ft\.?|feat\.?|featuring)\s+.+$/i, "")
@@ -298,11 +337,73 @@ export function cleanTrackArtist(rawArtist: string): string {
   return cleaned || normalized;
 }
 
+const PROTECTED_ARTIST_PATTERNS = [
+  /^florence\s+and\s+the\s+machine$/i,
+  /^simon\s*&\s*garfunkel$/i,
+  /^above\s*&\s*beyond$/i,
+  /^of\s+monsters\s+and\s+men$/i,
+  /^lil\s+nas\s+x$/i,
+  /^hall\s*&\s*oates$/i,
+  /^mumford\s*&\s*sons$/i,
+  /^tame\s+impala$/i,
+  /^sachin\s*-\s*jigar$/i,
+  /^vishal\s*-\s*shekhar$/i,
+  /^salim\s*-\s*sulaiman$/i,
+  /^shankar\s*-\s*ehsaan\s*-\s*loy$/i,
+  /^sajid\s*-\s*wajid$/i,
+];
+
+function isProtectedArtistName(name: string): boolean {
+  const trimmed = name.trim();
+  return PROTECTED_ARTIST_PATTERNS.some((re) => re.test(trimmed));
+}
+
 function splitArtists(artist: string): string[] {
-  return artist
-    .split(/\s*(?:,|&|;|\/|\+|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\bx\b|\band\b)\s*/i)
+  const cleanedFull = cleanTrackArtist(artist);
+  if (!cleanedFull) return [];
+  if (isProtectedArtistName(cleanedFull)) {
+    return [cleanedFull];
+  }
+
+  // Split primarily on unambiguous delimiters & collaboration markers.
+  // Avoid splitting " & " / " x " inside protected band names or trailing single-letter names like "Lil Nas X".
+  const parts = cleanedFull
+    .split(/\s*(?:,|;|\/|\+|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)\s*/i)
+    .flatMap((chunk) => {
+      const trimmed = chunk.trim();
+      if (!trimmed) return [];
+      if (isProtectedArtistName(trimmed)) return [trimmed];
+
+      // Split on " & " only if both sides are non-empty and not a short duo like "A & B"
+      const ampParts = trimmed.split(/\s+&\s+/).map((s) => s.trim()).filter(Boolean);
+      const expanded =
+        ampParts.length > 1 && !isProtectedArtistName(trimmed) ? ampParts : [trimmed];
+
+      return expanded.flatMap((seg) => {
+        const s = seg.trim();
+        if (!s || isProtectedArtistName(s)) return s ? [s] : [];
+        const xParts = s.split(/\s+[xX]\s+/).map((p) => p.trim()).filter(Boolean);
+        // Never split trailing single-letter tokens like "Lil Nas X"
+        if (xParts.length > 1 && xParts[xParts.length - 1].length > 1) {
+          return xParts;
+        }
+        return [s];
+      });
+    })
     .map((s) => cleanTrackArtist(s))
     .filter(Boolean);
+
+  // Always preserve the unsplit full artist string as a fallback verification candidate.
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of [...parts, cleanedFull]) {
+    const key = item.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(item);
+    }
+  }
+  return out;
 }
 
 function normalizeArtistForCompare(name: string): {
@@ -390,9 +491,11 @@ function verifyTitleMatch(
   requestedBaseTitle: string,
   candidateRawTitle: string,
   artistAlreadyVerified: boolean,
+  trackDuration = 0,
+  candidateDuration = 0,
 ): boolean {
   const reqBase = normalizeBasic(stripKnownQualifiers(requestedBaseTitle));
-  let candStripped = stripKnownQualifiers(candidateRawTitle);
+  const candStripped = stripKnownQualifiers(candidateRawTitle);
   const candBase = normalizeBasic(candStripped);
 
   if (!reqBase || !candBase) return false;
@@ -410,7 +513,18 @@ function verifyTitleMatch(
     }
   }
 
+  // Strict gate on phonetic Hinglish matching:
+  // ONLY allowed when artist already passed AND duration is absent or within 4.0s.
+  const allowPhonetic =
+    artistAlreadyVerified &&
+    (!Number.isFinite(trackDuration) ||
+      trackDuration <= 0 ||
+      !Number.isFinite(candidateDuration) ||
+      candidateDuration <= 0 ||
+      Math.abs(trackDuration - candidateDuration) <= 4.0);
+
   const reqWords = reqBase.split(" ").filter(Boolean);
+  const reqPhonetic = allowPhonetic ? normalizeHinglishPhonetic(reqBase) : "";
 
   for (const cand of candVariants) {
     if (cand === reqBase) return true;
@@ -424,6 +538,15 @@ function verifyTitleMatch(
         cand[0] === rw[0] &&
         Math.abs(cand.length - rw.length) <= 1 &&
         collapseHinglishVowels(cand) === collapseHinglishVowels(rw)
+      ) {
+        return true;
+      }
+      if (
+        allowPhonetic &&
+        rw.length >= 3 &&
+        !cand.includes(" ") &&
+        reqPhonetic.length >= 2 &&
+        normalizeHinglishPhonetic(cand) === reqPhonetic
       ) {
         return true;
       }
@@ -441,6 +564,9 @@ function verifyTitleMatch(
     const union = setA.size + setB.size - shared;
     const jaccard = union > 0 ? shared / union : 0;
     if (jaccard >= 0.78 || bigramDice(reqBase, cand) >= 0.85) {
+      return true;
+    }
+    if (allowPhonetic && reqPhonetic && normalizeHinglishPhonetic(cand) === reqPhonetic) {
       return true;
     }
   }
@@ -575,6 +701,9 @@ function interpolateWords(
 
   const available = Math.max(0.15, lineEnd - lineStart);
   const syllableCounts = tokens.map((word) => {
+    if (/[^\x00-\x7F]/.test(word)) {
+      return Math.max(1, Math.round(word.replace(/\s+/g, "").length / 2.2));
+    }
     const matches = word.match(/[aeiouy]+/gi);
     return Math.max(1, matches ? matches.length : 0);
   });
@@ -865,6 +994,7 @@ function parseLyricsfileYaml(
   if (parsedLines.length === 0) return null;
 
   let wasTransliterated = false;
+  let trueWordSyncedLines = 0;
   const outputLines: LyricLine[] = [];
 
   for (let i = 0; i < parsedLines.length; i += 1) {
@@ -911,6 +1041,7 @@ function parseLyricsfileYaml(
 
       let words = mergeTokensIntoWords(prepared);
       if (words.length === 0) continue;
+      trueWordSyncedLines += 1;
 
       if (words.some((w) => containsDevanagari(w.text))) {
         wasTransliterated = true;
@@ -961,12 +1092,15 @@ function parseLyricsfileYaml(
 
   if (outputLines.length === 0) return null;
 
+  const isTrueWordSync =
+    trueWordSyncedLines >= Math.max(2, Math.floor(outputLines.length * 0.5));
+
   return {
     hasDevanagari: wasTransliterated,
     lyrics: {
       videoId,
-      source: "lrclib-word",
-      isWordSynced: true,
+      source: isTrueWordSync ? "lrclib-word" : "lrclib-line",
+      isWordSynced: isTrueWordSync,
       wasTransliterated,
       lines: finalizeLinesChronologically(outputLines),
     },
@@ -1247,11 +1381,13 @@ function parseLyricsPlusPayload(
   let isMetadataVerified = false;
   let versionPenalty = 0;
 
+  const candidateDuration = parseFlexibleDuration(data.metadata?.totalDuration);
+
   if (metaArtist && metaTitle) {
     if (!verifyArtistMatch(query.allArtists, metaArtist)) {
       return null;
     }
-    if (!verifyTitleMatch(query.baseTitle, metaTitle, true)) {
+    if (!verifyTitleMatch(query.baseTitle, metaTitle, true, 0, candidateDuration)) {
       return null;
     }
     const vCheck = evaluateVersionGate(query.versionFlags, metaTitle);
@@ -1263,7 +1399,7 @@ function parseLyricsPlusPayload(
       return null;
     }
   } else if (metaTitle) {
-    if (!verifyTitleMatch(query.baseTitle, metaTitle, false)) {
+    if (!verifyTitleMatch(query.baseTitle, metaTitle, false, 0, candidateDuration)) {
       return null;
     }
     const vCheck = evaluateVersionGate(query.versionFlags, metaTitle);
@@ -1368,7 +1504,6 @@ function parseLyricsPlusPayload(
   if (outputLines.length === 0) return null;
 
   const metaSource = (data.metadata?.source || "lyricsplus").trim().toLowerCase();
-  const candidateDuration = parseFlexibleDuration(data.metadata?.totalDuration);
   const candidateId = hasWordSync ? `lp:${metaSource}` : "lp:line";
   const lyrics: LyricsData = {
     videoId,
@@ -1472,6 +1607,16 @@ async function fetchLyricsPlusCandidates(
       if (res.data && typeof res.data === "object") {
         return parseLyricsPlusPayload(videoId, res.data as LyricsPlusResponse, query);
       }
+      // On clean 404 for Q1, try 1 backup mirror before concluding no match
+      if (offset === 0 && mirrorCount > 1) {
+        const backupIdx = (idx + 1) % mirrorCount;
+        const backupRes = await fetchLyricsApiJson(`${LYRICSPLUS_MIRRORS[backupIdx]}${path}`);
+        if (backupRes.ok && backupRes.data && typeof backupRes.data === "object") {
+          preferredMirrorIndex = backupIdx;
+          healthyMirror = LYRICSPLUS_MIRRORS[backupIdx];
+          return parseLyricsPlusPayload(videoId, backupRes.data as LyricsPlusResponse, query);
+        }
+      }
       return null;
     }
 
@@ -1508,20 +1653,214 @@ async function fetchLyricsPlusCandidates(
     if (r2 && r2 !== "dead") collected.push(r2);
   }
 
-  // Query 3: only if still no verified word-sync AND multiple artists exist
-  if (!hasWordHit() && query.allArtists.length > 1) {
-    const q3 = buildQueryPath(
+  // Query 3 & 4: multi-artist fan-out (capped at 3 artists total for low latency)
+  const extraArtists = query.allArtists.slice(1, 3);
+  for (const extraArtist of extraArtists) {
+    if (hasWordHit()) break;
+    const qExtra = buildQueryPath(
       query.baseTitle,
-      query.allArtists[1],
+      extraArtist,
       "apple,lyricsplus,musixmatch-word,musixmatch,spotify",
       false,
       true,
     );
-    const r3 = await runQuery(q3);
-    if (r3 && r3 !== "dead") collected.push(r3);
+    const rExtra = await runQuery(qExtra);
+    if (rExtra && rExtra !== "dead") collected.push(rExtra);
   }
 
   return { candidates: collected, transientError };
+}
+
+function parseSimpMusicRichJson(raw: string, videoId: string): LyricsData | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+
+  const lines: LyricLine[] = [];
+  let wasTransliterated = false;
+
+  for (let i = 0; i < parsed.length; i += 1) {
+    const entry = parsed[i] as {
+      ts?: number;
+      te?: number;
+      l?: Array<{ c?: string; o?: number }>;
+    };
+    if (!entry || typeof entry.ts !== "number" || !Number.isFinite(entry.ts)) continue;
+    const startSec = Math.max(0, entry.ts / 1000);
+    const endSec =
+      typeof entry.te === "number" && Number.isFinite(entry.te)
+        ? Math.max(startSec + 0.2, entry.te / 1000)
+        : startSec + 2.5;
+    if (!Array.isArray(entry.l) || entry.l.length === 0) continue;
+
+    const prepared = entry.l
+      .filter(
+        (tok): tok is { c: string; o: number } =>
+          Boolean(tok) &&
+          typeof tok.c === "string" &&
+          tok.c.length > 0 &&
+          typeof tok.o === "number" &&
+          Number.isFinite(tok.o),
+      )
+      .map((tok, idx, arr) => {
+        const sMs = entry.ts! + tok.o;
+        const nextO = arr[idx + 1]?.o;
+        const eMs =
+          typeof nextO === "number" && Number.isFinite(nextO)
+            ? Math.max(sMs + 40, entry.ts! + nextO)
+            : Math.max(sMs + 40, endSec * 1000);
+        return { text: tok.c, startMs: sMs, endMs: eMs };
+      });
+
+    let words = mergeTokensIntoWords(prepared);
+    if (words.length === 0) continue;
+
+    if (words.some((w) => containsDevanagari(w.text))) {
+      wasTransliterated = true;
+      words = words.map((w) => ({
+        ...w,
+        text: transliterateWordToHinglish(w.text),
+      }));
+    }
+    const text = words.map((w) => w.text).join(" ");
+    if (!text || CREDIT_LINE_RE.test(text)) continue;
+
+    lines.push({
+      id: `sm-${lines.length}`,
+      text,
+      startTime: Number(Math.min(startSec, words[0].startTime).toFixed(3)),
+      endTime: Number(Math.max(endSec, words[words.length - 1].endTime).toFixed(3)),
+      words,
+    });
+  }
+
+  if (lines.length === 0) return null;
+  return {
+    videoId,
+    source: "lrclib-word",
+    isWordSynced: true,
+    wasTransliterated,
+    lines: finalizeLinesChronologically(lines),
+  };
+}
+
+async function fetchSimpMusicCandidates(
+  videoId: string,
+  duration: number,
+): Promise<{ candidates: UnifiedCandidate[]; transientError: boolean }> {
+  if (!YT_VIDEO_ID_RE.test(videoId)) {
+    return { candidates: [], transientError: false };
+  }
+
+  try {
+    const res = await fetchLyricsApiJson(
+      `https://api-lyrics.simpmusic.org/v1/${videoId}`,
+    );
+    if (!res.ok) {
+      return { candidates: [], transientError: true };
+    }
+    if (!res.data || typeof res.data !== "object") {
+      return { candidates: [], transientError: false };
+    }
+
+    const raw = res.data as {
+      data?: unknown;
+      richSyncLyrics?: string | null;
+      syncedLyrics?: string | null;
+      duration?: number;
+      videoId?: string;
+    };
+
+    const items: Array<{
+      richSyncLyrics?: string | null;
+      syncedLyrics?: string | null;
+      duration?: number;
+      title?: string;
+      artist?: string;
+    }> = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw.data)
+        ? (raw.data as Array<{
+            richSyncLyrics?: string | null;
+            syncedLyrics?: string | null;
+            duration?: number;
+            title?: string;
+            artist?: string;
+          }>)
+        : raw.data && typeof raw.data === "object"
+          ? [
+              raw.data as {
+                richSyncLyrics?: string | null;
+                syncedLyrics?: string | null;
+                duration?: number;
+                title?: string;
+                artist?: string;
+              },
+            ]
+          : [raw];
+
+    const out: UnifiedCandidate[] = [];
+    for (const item of items) {
+      if (!item || typeof item !== "object") continue;
+      const candDuration = parseFlexibleDuration(item.duration);
+
+      if (typeof item.richSyncLyrics === "string" && item.richSyncLyrics.trim()) {
+        const trimmed = item.richSyncLyrics.trim();
+        let wordData: LyricsData | null = null;
+        if (trimmed.startsWith("[{") || trimmed.startsWith("[ {")) {
+          wordData = parseSimpMusicRichJson(trimmed, videoId);
+        } else {
+          const parsedElrc = buildLyricsDataFromLrc(videoId, trimmed, duration);
+          if (parsedElrc && parsedElrc.isWordSynced) {
+            wordData = parsedElrc;
+          }
+        }
+        if (wordData) {
+          out.push({
+            candidateId: "sm:word",
+            providerLabel: "SimpMusic Word-Sync",
+            tier: "lyricsplus-word",
+            matchedTitle: typeof item.title === "string" ? item.title : undefined,
+            matchedArtist: typeof item.artist === "string" ? item.artist : undefined,
+            candidateDuration: candDuration,
+            hasDevanagari: wordData.wasTransliterated,
+            isMetadataVerified: true,
+            versionPenalty: 0,
+            lyrics: wordData,
+            fingerprint: `sm-word:${wordData.lines.slice(0, 6).map((l) => l.text).join("|").toLowerCase()}`,
+          });
+          continue;
+        }
+      }
+
+      if (typeof item.syncedLyrics === "string" && item.syncedLyrics.trim()) {
+        const lineData = buildLyricsDataFromLrc(videoId, item.syncedLyrics, duration);
+        if (lineData) {
+          out.push({
+            candidateId: "sm:line",
+            providerLabel: "SimpMusic Line-Sync",
+            tier: lineData.isWordSynced ? "lyricsplus-word" : "line",
+            matchedTitle: typeof item.title === "string" ? item.title : undefined,
+            matchedArtist: typeof item.artist === "string" ? item.artist : undefined,
+            candidateDuration: candDuration,
+            hasDevanagari: lineData.wasTransliterated,
+            isMetadataVerified: true,
+            versionPenalty: 0,
+            lyrics: lineData,
+            fingerprint: `sm-line:${lineData.lines.slice(0, 6).map((l) => l.text).join("|").toLowerCase()}`,
+          });
+        }
+      }
+    }
+
+    return { candidates: out, transientError: false };
+  } catch {
+    return { candidates: [], transientError: true };
+  }
 }
 
 function isUsableLrcRecord(record: LrcLibRecord): boolean {
@@ -1572,9 +1911,14 @@ async function searchLrclibParams(
 function verifyLrcRecord(
   record: LrcLibRecord,
   query: NormalizedTrackQuery,
+  trackDuration = 0,
 ): { ok: boolean; versionPenalty: number; title?: string; artist?: string } {
   const recTitle = (record.trackName || record.name || "").trim() || undefined;
   const recArtist = (record.artistName || "").trim() || undefined;
+  const candDuration =
+    typeof record.duration === "number" && Number.isFinite(record.duration)
+      ? record.duration
+      : 0;
 
   if (recArtist) {
     if (!verifyArtistMatch(query.allArtists, recArtist)) {
@@ -1582,7 +1926,15 @@ function verifyLrcRecord(
     }
   }
   if (recTitle) {
-    if (!verifyTitleMatch(query.baseTitle, recTitle, Boolean(recArtist))) {
+    if (
+      !verifyTitleMatch(
+        query.baseTitle,
+        recTitle,
+        Boolean(recArtist),
+        trackDuration,
+        candDuration,
+      )
+    ) {
       return { ok: false, versionPenalty: -200 };
     }
     const vCheck = evaluateVersionGate(query.versionFlags, recTitle);
@@ -1606,7 +1958,7 @@ function buildCandidateFromLrcRecord(
   trackDuration: number,
   query: NormalizedTrackQuery,
 ): UnifiedCandidate | null {
-  const verification = verifyLrcRecord(record, query);
+  const verification = verifyLrcRecord(record, query, trackDuration);
   // HARD REJECT annotated LRCLIB records that fail artist/title/version verification.
   if (verification.versionPenalty <= -200) {
     return null;
@@ -1625,10 +1977,11 @@ function buildCandidateFromLrcRecord(
   ) {
     const parsedYaml = parseLyricsfileYaml(videoId, record.lyricsfile);
     if (parsedYaml) {
+      const isTrueWord = parsedYaml.lyrics.isWordSynced;
       return {
         candidateId: `lrc:${idPart}`,
-        providerLabel: "LRCLIB Word-Sync",
-        tier: "lrclib-word",
+        providerLabel: isTrueWord ? "LRCLIB Word-Sync" : "LRCLIB Line-Sync",
+        tier: isTrueWord ? "lrclib-word" : "line",
         matchedTitle: verification.title,
         matchedArtist: verification.artist,
         candidateDuration: candDuration,
@@ -1637,7 +1990,7 @@ function buildCandidateFromLrcRecord(
         versionPenalty: verification.versionPenalty,
         lyrics: parsedYaml.lyrics,
         lrclibRecord: record,
-        fingerprint: `lrc-word:${parsedYaml.lyrics.lines
+        fingerprint: `${isTrueWord ? "lrc-word" : "lrc-line"}:${parsedYaml.lyrics.lines
           .slice(0, 6)
           .map((l) => l.text)
           .join("|")
@@ -1750,28 +2103,42 @@ async function fetchLrclibCandidates(
 
     const hasVerifiedSynced = () =>
       collected.some(
-        (r) => isUsableLrcRecord(r) && verifyLrcRecord(r, query).versionPenalty > -200,
+        (r) =>
+          isUsableLrcRecord(r) &&
+          verifyLrcRecord(r, query, duration).versionPenalty > -200,
       );
 
-    // 3. Secondary artist search if multi-artist and no verified synced hit yet
-    if (!hasVerifiedSynced() && query.allArtists.length > 1) {
-      const secondSearch = await searchLrclibParams(
+    // 3. Multi-artist fan-out (capped at 3 artists total)
+    const extraArtists = query.allArtists.slice(1, 3);
+    for (const extraArtist of extraArtists) {
+      if (hasVerifiedSynced()) break;
+      const extraSearch = await searchLrclibParams(
         new URLSearchParams({
           track_name: query.baseTitle,
-          artist_name: query.allArtists[1],
+          artist_name: extraArtist,
         }),
       );
-      if (!secondSearch.ok) transientError = true;
-      else collected.push(...secondSearch.items);
+      if (!extraSearch.ok) transientError = true;
+      else collected.push(...extraSearch.items);
     }
 
-    // 4. Last-resort q search (baseTitle + primaryArtist, NEVER bare title alone!)
+    // 4. Last-resort q search (baseTitle + primaryArtist)
     if (!hasVerifiedSynced()) {
       const qSearch = await searchLrclibParams(
         new URLSearchParams({ q: `${query.baseTitle} ${query.primaryArtist}`.trim() }),
       );
       if (!qSearch.ok) transientError = true;
       else collected.push(...qSearch.items);
+    }
+
+    // 5. Verified title-only fallback for dotted/acronym artists (e.g., "Wish" <-> "W.i.S.H."):
+    // strictly gated by verifyLrcRecord() so wrong artists never leak through.
+    if (!hasVerifiedSynced() && query.baseTitle.length >= 2) {
+      const titleFallback = await searchLrclibParams(
+        new URLSearchParams({ q: query.baseTitle }),
+      );
+      if (!titleFallback.ok) transientError = true;
+      else collected.push(...titleFallback.items);
     }
   }
 
@@ -1792,14 +2159,31 @@ async function fetchLrclibCandidates(
   return { candidates: builtCandidates, isInstrumental: false, transientError };
 }
 
+function computeDurationDeltaSec(
+  trackDuration: number,
+  candidateDuration: number,
+): number | null {
+  if (
+    !Number.isFinite(trackDuration) ||
+    trackDuration <= 0 ||
+    !Number.isFinite(candidateDuration) ||
+    candidateDuration <= 0
+  ) {
+    return null;
+  }
+  return Math.round((trackDuration - candidateDuration) * 10) / 10;
+}
+
 function scoreUnifiedCandidate(
   candidate: UnifiedCandidate,
   trackDuration: number,
 ): number {
   let score = 0;
 
-  if (candidate.tier === "lyricsplus-word") score += 95;
-  else if (candidate.tier === "lrclib-word") score += 85;
+  if (candidate.tier === "lrclib-word") score += 110;
+  else if (candidate.tier === "lyricsplus-word") score += 100;
+
+  const isExactVideoIdMatch = candidate.candidateId.startsWith("sm:");
 
   if (
     Number.isFinite(trackDuration) &&
@@ -1809,8 +2193,17 @@ function scoreUnifiedCandidate(
     const diff = Math.abs(trackDuration - candidate.candidateDuration);
     if (diff <= 1.5) score += 65;
     else if (diff <= 3.0) score += 40;
-    else if (diff <= 5.5) score += 15;
-    else if (diff > 10.0) score -= 45;
+    else if (diff <= 5.5) score += 10;
+    else if (diff <= 10.0) score -= 25;
+    else score -= 65;
+
+    // Video-exact priority on mismatched duration (>= 3.5s)
+    if (isExactVideoIdMatch && diff >= 3.5) {
+      score += 55;
+    }
+  } else if (isExactVideoIdMatch && Number.isFinite(trackDuration) && trackDuration > 0) {
+    // Video-ID match still receives mild preference when duration metadata is absent
+    score += 15;
   }
 
   if (candidate.isMetadataVerified) {
@@ -1818,10 +2211,6 @@ function scoreUnifiedCandidate(
   }
 
   score += candidate.versionPenalty;
-
-  if (!candidate.hasDevanagari) {
-    score += 15;
-  }
 
   return score;
 }
@@ -1930,9 +2319,21 @@ async function resolveCandidateLyrics(
   return { lyrics: null, transientError: false };
 }
 
+function buildSessionCacheKey(
+  videoId: string,
+  query: NormalizedTrackQuery,
+): string {
+  return `${videoId}::${normalizeBasic(query.cleanedTitle)}::${normalizeBasic(query.primaryArtist)}`;
+}
+
 export function clearLyricsCacheForTrack(videoId: string): void {
   if (!videoId) return;
-  sessionCache.delete(videoId);
+  const prefix = `${videoId}::`;
+  for (const key of sessionCache.keys()) {
+    if (key === videoId || key.startsWith(prefix)) {
+      sessionCache.delete(key);
+    }
+  }
   candidateStore.delete(videoId);
 }
 
@@ -1955,22 +2356,24 @@ export async function fetchLyricsForTrack(
     return emptyResult;
   }
 
-  const cached = sessionCache.get(videoId);
-  if (cached && (cached.expiresAt === null || Date.now() < cached.expiresAt)) {
-    return cached.data;
-  }
-  if (cached) {
-    sessionCache.delete(videoId);
-  }
-
   const query = normalizeTrackQuery(title, artist, album);
   if (!query.cleanedTitle) {
     return emptyResult;
   }
 
-  const [lpSettled, lrcSettled] = await Promise.allSettled([
+  const cacheKey = buildSessionCacheKey(videoId, query);
+  const cached = sessionCache.get(cacheKey);
+  if (cached && (cached.expiresAt === null || Date.now() < cached.expiresAt)) {
+    return cached.data;
+  }
+  if (cached) {
+    sessionCache.delete(cacheKey);
+  }
+
+  const [lpSettled, lrcSettled, smSettled] = await Promise.allSettled([
     fetchLyricsPlusCandidates(videoId, query, duration),
     fetchLrclibCandidates(videoId, query, duration),
+    fetchSimpMusicCandidates(videoId, duration),
   ]);
 
   let hadTransientError = false;
@@ -1992,6 +2395,44 @@ export async function fetchLyricsForTrack(
     hadTransientError = true;
   }
 
+  if (smSettled.status === "fulfilled") {
+    allCandidates.push(...smSettled.value.candidates);
+    if (smSettled.value.transientError) hadTransientError = true;
+  } else {
+    hadTransientError = true;
+  }
+
+  // Canonical-artist retry on LyricsPlus: if LyricsPlus returned no word-sync hit
+  // because of dotted/abbreviated spelling (e.g., "Wish" vs "W.i.S.H."), retry once
+  // using the verified LRCLIB candidate's exact artist spelling to unlock word-sync.
+  const hasLpWordHit = allCandidates.some((c) => c.tier === "lyricsplus-word");
+  if (!hasLpWordHit) {
+    const verifiedLrc = allCandidates.find(
+      (c) =>
+        c.candidateId.startsWith("lrc:") &&
+        c.isMetadataVerified &&
+        typeof c.matchedArtist === "string" &&
+        c.matchedArtist.trim().length > 0 &&
+        c.matchedArtist.trim().toLowerCase() !== query.primaryArtist.trim().toLowerCase(),
+    );
+    if (verifiedLrc?.matchedArtist) {
+      const canonicalArtist = splitArtists(verifiedLrc.matchedArtist)[0] ?? verifiedLrc.matchedArtist.trim();
+      const canonicalQuery: NormalizedTrackQuery = {
+        ...query,
+        primaryArtist: canonicalArtist,
+      };
+      try {
+        const retryRes = await fetchLyricsPlusCandidates(videoId, canonicalQuery, duration);
+        if (retryRes.candidates.length > 0) {
+          allCandidates.push(...retryRes.candidates);
+        }
+        if (retryRes.transientError) hadTransientError = true;
+      } catch {
+        hadTransientError = true;
+      }
+    }
+  }
+
   if (allCandidates.length === 0 && lrclibInstrumental) {
     const instrumentalResult: LyricsData = {
       videoId,
@@ -2001,7 +2442,7 @@ export async function fetchLyricsForTrack(
       isInstrumental: true,
       lines: [],
     };
-    sessionCache.set(videoId, { data: instrumentalResult, expiresAt: null });
+    sessionCache.set(cacheKey, { data: instrumentalResult, expiresAt: null });
     candidateStore.delete(videoId);
     return instrumentalResult;
   }
@@ -2011,14 +2452,20 @@ export async function fetchLyricsForTrack(
     deduplicateUnifiedCandidates(allCandidates),
     duration,
   );
-  const ranked = verifiedPool.sort(
-    (a, b) => scoreUnifiedCandidate(b, duration) - scoreUnifiedCandidate(a, duration),
-  );
+  const ranked = verifiedPool.sort((a, b) => {
+    const scoreDiff =
+      scoreUnifiedCandidate(b, duration) - scoreUnifiedCandidate(a, duration);
+    if (scoreDiff !== 0) return scoreDiff;
+    // Tie-breaker ONLY within same sync tier: prefer non-Devanagari/romanized
+    return (a.hasDevanagari ? 1 : 0) - (b.hasDevanagari ? 1 : 0);
+  });
 
   if (ranked.length === 0) {
-    sessionCache.set(videoId, {
+    // Do NOT cache transient errors for 15s (cap at 2s so next retry succeeds quickly).
+    const ttl = hadTransientError ? TRANSIENT_MISS_TTL_MS : MISS_CACHE_TTL_MS;
+    sessionCache.set(cacheKey, {
       data: emptyResult,
-      expiresAt: Date.now() + MISS_CACHE_TTL_MS,
+      expiresAt: Date.now() + ttl,
     });
     candidateStore.delete(videoId);
     if (hadTransientError) {
@@ -2048,20 +2495,23 @@ export async function fetchLyricsForTrack(
     }
     if (resolved.lyrics) {
       const mismatchSec = computeMismatchSec(duration, cand.candidateDuration);
+      const deltaSec = computeDurationDeltaSec(duration, cand.candidateDuration);
       candidateStore.set(videoId, {
         candidates: ranked,
         currentIndex: idx,
         durationMismatchSec: mismatchSec,
+        durationDeltaSec: deltaSec,
         query,
       });
-      sessionCache.set(videoId, { data: resolved.lyrics, expiresAt: null });
+      sessionCache.set(cacheKey, { data: resolved.lyrics, expiresAt: null });
       return resolved.lyrics;
     }
   }
 
-  sessionCache.set(videoId, {
+  const ttl = hadTransientError ? TRANSIENT_MISS_TTL_MS : MISS_CACHE_TTL_MS;
+  sessionCache.set(cacheKey, {
     data: emptyResult,
-    expiresAt: Date.now() + MISS_CACHE_TTL_MS,
+    expiresAt: Date.now() + ttl,
   });
   candidateStore.delete(videoId);
   return emptyResult;
@@ -2089,6 +2539,11 @@ export function getLyricsProviderLabel(videoId: string | null): string {
 export function getDurationMismatchSec(videoId: string | null): number {
   if (!videoId) return 0;
   return candidateStore.get(videoId)?.durationMismatchSec ?? 0;
+}
+
+export function getDurationDeltaSec(videoId: string | null): number | null {
+  if (!videoId) return null;
+  return candidateStore.get(videoId)?.durationDeltaSec ?? null;
 }
 
 export function getLyricsMatchInfo(videoId: string | null): LyricsMatchInfo | null {
@@ -2128,8 +2583,15 @@ export async function cycleLyricsCandidate(
         duration,
         candidate.candidateDuration,
       );
+      entry.durationDeltaSec = computeDurationDeltaSec(
+        duration,
+        candidate.candidateDuration,
+      );
       setTrackCandidateId(videoId, candidate.candidateId);
-      sessionCache.set(videoId, { data: resolved.lyrics, expiresAt: null });
+      sessionCache.set(buildSessionCacheKey(videoId, entry.query), {
+        data: resolved.lyrics,
+        expiresAt: null,
+      });
       return resolved.lyrics;
     }
   }
