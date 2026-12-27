@@ -374,3 +374,69 @@
     --slot-y-factor: -1.32;
   }
 }
+
+/* Fullscreen / Large Desktop (1080p, 1440p, 4K) */
+@media (min-width: 1500px) and (min-height: 820px) {
+  .kinetic-stage {
+    --kinetic-base-size: clamp(
+      82px,
+      calc(min(8.2vw, 13.6vh) * var(--vybr-text-scale, 1)),
+      min(220px, 19.5vh)
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent calc(var(--safe-top, 0px) + 74px),
+      black calc(var(--safe-top, 0px) + 150px),
+      black calc(100% - var(--safe-bottom, 0px) - 56px),
+      transparent calc(100% - var(--safe-bottom, 0px) - 18px)
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent calc(var(--safe-top, 0px) + 74px),
+      black calc(var(--safe-top, 0px) + 150px),
+      black calc(100% - var(--safe-bottom, 0px) - 56px),
+      transparent calc(100% - var(--safe-bottom, 0px) - 18px)
+    );
+  }
+
+  .kinetic-ambient-glow {
+    top: 66%;
+    width: min(1100px, 78vw);
+    height: min(420px, 42vh);
+  }
+
+  .kinetic-slot {
+    top: 53%;
+  }
+
+  .kinetic-slot--0 {
+    --slot-y-factor: 1.18;
+    --slot-scale: 1.06;
+  }
+
+  .kinetic-slot--1 {
+    --slot-y-factor: 0.14;
+    --slot-scale: 0.86;
+  }
+
+  .kinetic-slot--2 {
+    --slot-y-factor: -0.78;
+    --slot-scale: 0.72;
+  }
+
+  .kinetic-slot--3 {
+    --slot-y-factor: -1.58;
+    --slot-scale: 0.58;
+  }
+
+  .kinetic-slot--4 {
+    --slot-y-factor: -2.28;
+    --slot-scale: 0.5;
+  }
+
+  .kinetic-word-body {
+    max-width: 92vw;
+  }
+}
