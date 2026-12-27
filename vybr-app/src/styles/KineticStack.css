@@ -1,0 +1,302 @@
+.kinetic-stage {
+  --kinetic-base-size: clamp(
+    34px,
+    calc(min(6.4vw, 9.6vh) * var(--vybr-text-scale, 1)),
+    min(128px, 13vh)
+  );
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 84px,
+    black 164px,
+    black calc(100% - 44px),
+    transparent calc(100% - 12px)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 84px,
+    black 164px,
+    black calc(100% - 44px),
+    transparent calc(100% - 12px)
+  );
+}
+
+.kinetic-filters {
+  position: fixed;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Pure-CSS static radial ambient backlight behind active bottom slot */
+.kinetic-ambient-glow {
+  position: absolute;
+  left: 50%;
+  top: 64%;
+  width: min(680px, 72vw);
+  height: min(260px, 34vh);
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    ellipse at center,
+    var(--kinetic-primary, #ff3b5c) 0%,
+    transparent 70%
+  );
+  opacity: 0.13;
+  pointer-events: none;
+  transition: opacity 320ms ease-out;
+  z-index: 0;
+}
+
+.kinetic-ambient-glow.is-hidden {
+  opacity: 0;
+}
+
+.kinetic-stack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 260ms ease-out,
+    transform 280ms ease-out;
+  z-index: 1;
+}
+
+.kinetic-stack.is-breath-hold {
+  opacity: 0.78;
+}
+
+.kinetic-stack.is-cleared {
+  opacity: 0;
+  transform: translate3d(0, -24px, 0);
+  transition:
+    opacity 280ms ease-out,
+    transform 280ms ease-out;
+  pointer-events: none;
+}
+
+.kinetic-slot {
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  will-change: transform, opacity;
+  transform: translate3d(
+      calc(-50% + var(--slot-x-em, 0) * 1em),
+      calc(-50% + var(--kinetic-base-size) * var(--slot-y-factor, 0)),
+      0
+    )
+    scale(var(--slot-scale, 1))
+    rotate(calc(var(--tilt-deg, 0) * 1deg));
+  transition:
+    transform 210ms cubic-bezier(0.18, 1.24, 0.32, 1),
+    opacity 210ms ease-out,
+    color 200ms ease-out;
+}
+
+.kinetic-slot.is-snap {
+  transition: none;
+}
+
+.kinetic-slot--0 {
+  --slot-y-factor: 1.24;
+  --slot-scale: 1.04;
+  opacity: 1;
+  color: var(--kinetic-primary, #ff3b5c);
+  font-weight: 800;
+  z-index: 5;
+}
+
+.kinetic-slot--1 {
+  --slot-y-factor: 0.22;
+  --slot-scale: 0.84;
+  opacity: 0.76;
+  color: var(--kinetic-secondary, #ff9f43);
+  font-weight: 800;
+  z-index: 4;
+}
+
+.kinetic-slot--2 {
+  --slot-y-factor: -0.66;
+  --slot-scale: 0.7;
+  opacity: 0.36;
+  color: #d4d4d8;
+  color: color-mix(in srgb, var(--kinetic-secondary, #ff9f43) 48%, #ffffff);
+  font-weight: 700;
+  z-index: 3;
+}
+
+.kinetic-slot--3 {
+  --slot-y-factor: -1.42;
+  --slot-scale: 0.58;
+  opacity: 0.14;
+  color: #a1a1aa;
+  font-weight: 700;
+  z-index: 2;
+}
+
+.kinetic-slot--4 {
+  --slot-y-factor: -2.1;
+  --slot-scale: 0.5;
+  opacity: 0;
+  color: #a1a1aa;
+  font-weight: 700;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.kinetic-word-body {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22em;
+  white-space: nowrap;
+  max-width: 88vw;
+  font-size: calc(var(--kinetic-base-size) * var(--word-len-scale, 1));
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+}
+
+.kinetic-word-body.is-minor {
+  font-weight: 700;
+}
+
+.kinetic-word-body.is-punch {
+  animation: vybrKineticPunch 185ms cubic-bezier(0.16, 1.3, 0.3, 1) both;
+}
+
+.kinetic-word-body.is-shift-a {
+  animation: vybrKineticShiftA 140ms ease-out both;
+}
+
+.kinetic-word-body.is-shift-b {
+  animation: vybrKineticShiftB 140ms ease-out both;
+}
+
+/* Crisp dual-layer glow ONLY on text (never smearing behind color emojis) */
+.kinetic-word-text {
+  display: inline-block;
+  text-shadow: none;
+}
+
+.kinetic-slot--0 .kinetic-word-text {
+  text-shadow:
+    0 0 18px var(--kinetic-glow, rgba(255, 59, 92, 0.65)),
+    0 0 42px color-mix(in srgb, var(--kinetic-primary, #ff3b5c) 35%, transparent);
+}
+
+.kinetic-slot--0 .kinetic-word-body.is-minor .kinetic-word-text {
+  text-shadow: 0 0 12px color-mix(in srgb, var(--kinetic-glow, rgba(255, 59, 92, 0.65)) 65%, transparent);
+}
+
+/* Expressive color emoji beside the lyrical word */
+.kinetic-emoji {
+  display: inline-block;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 0.82em;
+  line-height: 1;
+  vertical-align: middle;
+  flex-shrink: 0;
+  margin-left: 0.04em;
+  transform-origin: center bottom;
+  transform: rotate(calc(var(--emoji-tilt, 4) * 1deg));
+  transition:
+    opacity 220ms ease-out,
+    filter 220ms ease-out,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kinetic-slot--0 .kinetic-emoji {
+  opacity: 1;
+  filter: none;
+}
+
+.kinetic-slot--0 .kinetic-emoji.is-pop {
+  animation: vybrEmojiPop 240ms cubic-bezier(0.18, 1.42, 0.32, 1) both;
+}
+
+.kinetic-slot--1 .kinetic-emoji {
+  opacity: 0.82;
+  filter: saturate(0.85);
+}
+
+.kinetic-slot--2 .kinetic-emoji {
+  opacity: 0.45;
+  filter: saturate(0.45);
+}
+
+.kinetic-slot--3 .kinetic-emoji,
+.kinetic-slot--4 .kinetic-emoji {
+  opacity: 0.22;
+  filter: grayscale(0.8);
+}
+
+@keyframes vybrKineticPunch {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0.54em, 0) scaleX(0.94) scaleY(1.2);
+    filter: url(#vybr-kinetic-vblur-punch);
+  }
+  46% {
+    opacity: 1;
+    transform: translate3d(0, -0.04em, 0) scaleX(1.01) scaleY(1.03);
+    filter: none;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes vybrKineticShiftA {
+  0% {
+    transform: scaleY(1.09);
+    filter: url(#vybr-kinetic-vblur-shift);
+  }
+  50% {
+    transform: scaleY(1.01);
+    filter: none;
+  }
+  100% {
+    transform: scaleY(1);
+    filter: none;
+  }
+}
+
+@keyframes vybrKineticShiftB {
+  0% {
+    transform: scaleY(1.09);
+    filter: url(#vybr-kinetic-vblur-shift);
+  }
+  50% {
+    transform: scaleY(1.01);
+    filter: none;
+  }
+  100% {
+    transform: scaleY(1);
+    filter: none;
+  }
+}
+
+@keyframes vybrEmojiPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.42) rotate(-16deg) translateY(0.18em);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12) rotate(6deg) translateY(-0.04em);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(calc(var(--emoji-tilt, 4) * 1deg)) translateY(0);
+  }
+}

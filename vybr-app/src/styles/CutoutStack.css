@@ -1,0 +1,112 @@
+.vybr-cutout-stage {
+  --cutout-base-size: clamp(
+    20px,
+    calc(min(4vw, 6vh) * var(--vybr-text-scale, 1) * var(--line-density-scale, 1)),
+    80px
+  );
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 108px clamp(40px, 6vw, 96px) clamp(56px, 8vh, 92px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.vybr-cutout-collage {
+  width: min(1140px, 86vw);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: clamp(10px, 1.3vw, 22px);
+  row-gap: clamp(14px, 1.9vh, 26px);
+  font-size: var(--cutout-base-size);
+}
+
+/* Outer slot: layout reservation, active-word emphasis, breath-hold opacity */
+.cutout-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  opacity: 0.9;
+  transform: translate3d(0, calc(var(--offset-y-em, 0) * 1em), 0) scale(1);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease-out;
+}
+
+.cutout-slot.is-active {
+  z-index: 3;
+  opacity: 1;
+  transform: translate3d(0, calc(var(--offset-y-em, 0) * 1em), 0) scale(1.06);
+}
+
+.vybr-cutout-collage.is-breath-hold .cutout-slot {
+  opacity: 0.52;
+}
+
+/* Inner tile: hidden-to-slam one-shot entrance ONLY */
+.cutout-tile {
+  position: relative;
+  display: inline-block;
+  padding: 0.16em 0.4em;
+  border-radius: 3px;
+  line-height: 1.12;
+  white-space: nowrap;
+  background-image: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(0, 0, 0, 0.06) 100%
+  );
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.cutout-tile--charcoal {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 12px 28px rgba(0, 0, 0, 0.72);
+}
+
+.cutout-tile--wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.cutout-slot.is-revealed .cutout-tile {
+  animation: vybrCutoutSlam 210ms cubic-bezier(0.2, 1.32, 0.36, 1) both;
+}
+
+.cutout-tile.has-tape::before {
+  content: "";
+  position: absolute;
+  top: -0.22em;
+  left: 50%;
+  width: 1.45em;
+  height: 0.36em;
+  transform: translateX(-50%) rotate(-4deg);
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+@keyframes vybrCutoutSlam {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -16px, 0) scale(calc(var(--word-scale, 1) * 1.24))
+      rotate(calc(var(--tilt-deg, 0) * 1.85deg));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(var(--word-scale, 1))
+      rotate(calc(var(--tilt-deg, 0) * 1deg));
+  }
+}
