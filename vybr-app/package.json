@@ -10,7 +10,15 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource/archivo": "^6.0.1",
+    "@fontsource/bodoni-moda": "^6.0.0",
     "@fontsource/bricolage-grotesque": "^6.0.0",
+    "@fontsource/inter": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
+    "@fontsource/jost": "^6.0.0",
+    "@fontsource/newsreader": "^6.0.1",
+    "@fontsource/outfit": "^6.0.0",
+    "@fontsource/plus-jakarta-sans": "^6.0.1",
     "@fontsource/syne": "^6.0.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",
