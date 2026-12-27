@@ -19,6 +19,7 @@
     "loadedmetadata",
     "durationchange",
     "timeupdate",
+    "emptied",
   ];
 
   /** @type {chrome.runtime.Port | null} */
@@ -45,6 +46,102 @@
   let lastSentIdle = false;
   let lastAdShowing = false;
   let contextInvalidated = false;
+
+  // Pre-audio progression gate & stale previous-track currentTime guard
+  let hasAudioProgressed = true;
+  let trackLoadPerfNow = 0;
+  let initialTrackTime = 0;
+  let lastEmittedVideoId = null;
+  let lastEmittedTitle = null;
+  let lastEmittedTime = 0;
+  let staleHoldTimer = null;
+  let staleHoldActive = false;
+  let staleHoldStartedMs = 0;
+  let progressFailSafeTimer = null;
+
+  // Passive YouTube caption onset detector (mode="hidden" only — NEVER "showing")
+  let cachedFirstVocalSec = null;
+  /** @type {TextTrack | null} */
+  let observedTextTrack = null;
+  const NON_VOCAL_CUE_RE =
+    /^[\s\[\(]*(music|instrumental|applause|cheering|laughter|intro|outro|beats?|♪|♫|🎵)+[\s\]\)]*$/iu;
+
+  function cleanupTextTrackListener() {
+    if (observedTextTrack) {
+      try {
+        observedTextTrack.removeEventListener("cuechange", handleCueChange);
+      } catch {
+        // Ignore stale track teardown errors.
+      }
+      observedTextTrack = null;
+    }
+  }
+
+  function handleCueChange() {
+    const video = currentVideo || findVideo();
+    if (!video) return;
+    const found = extractFirstVocalSec(video);
+    if (found !== null && found !== cachedFirstVocalSec) {
+      cachedFirstVocalSec = found;
+      emitState(false);
+    }
+  }
+
+  function extractFirstVocalSec(video) {
+    try {
+      const tracks = video && video.textTracks;
+      if (!tracks || tracks.length === 0) return null;
+
+      /** @type {TextTrack | null} */
+      let chosen = null;
+      for (let i = 0; i < tracks.length; i += 1) {
+        const t = tracks[i];
+        if (!t) continue;
+        if (t.kind === "subtitles" || t.kind === "captions") {
+          chosen = t;
+          break;
+        }
+      }
+      if (!chosen) return null;
+
+      // Load cues silently without ever displaying captions on YouTube Music
+      if (chosen.mode === "disabled") {
+        chosen.mode = "hidden";
+      }
+
+      if (observedTextTrack !== chosen) {
+        cleanupTextTrackListener();
+        observedTextTrack = chosen;
+        try {
+          chosen.addEventListener("cuechange", handleCueChange);
+        } catch {
+          // Ignore environments disallowing listener on TextTrack.
+        }
+      }
+
+      const cues = chosen.cues;
+      if (!cues || cues.length === 0) return null;
+
+      for (let i = 0; i < cues.length; i += 1) {
+        const cue = cues[i];
+        if (!cue) continue;
+        const start = cue.startTime;
+        if (typeof start !== "number" || !Number.isFinite(start)) continue;
+        if (start < 0 || start > 90) continue;
+
+        const rawText = typeof cue.text === "string" ? cue.text : "";
+        const cleanText = rawText.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+        if (!cleanText) continue;
+        if (NON_VOCAL_CUE_RE.test(cleanText)) continue;
+        if (!/\p{L}{2,}/u.test(cleanText)) continue;
+
+        return Math.round(start * 10) / 10;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
 
   /** @type {{ videoId: string, title: string, artist: string, album?: string, artworkUrl: string | null } | null} */
   let cachedMeta = null;
@@ -266,11 +363,56 @@
     }
     const meta = extractMetadata();
     if (meta && meta.videoId !== lastVideoId) {
+      const prevTitle = lastEmittedTitle;
+      const isNewTrack = prevTitle !== null && prevTitle !== meta.title;
       lastVideoId = meta.videoId;
       videoIdChangedPerfMs = now;
+      cachedFirstVocalSec = null;
+      cleanupTextTrackListener();
+
+      // Arm safe pre-audio gate (never deadlocks: flips true on +0.04s progress or 1200ms failsafe)
+      const video = findVideo();
+      const vTime = video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      hasAudioProgressed = false;
+      trackLoadPerfNow = now;
+      initialTrackTime = vTime;
+      if (progressFailSafeTimer !== null) clearTimeout(progressFailSafeTimer);
+      progressFailSafeTimer = setTimeout(() => {
+        progressFailSafeTimer = null;
+        if (!hasAudioProgressed) {
+          hasAudioProgressed = true;
+          emitState(false);
+        }
+      }, 3050);
+
+      // Stale previous-track currentTime guard (only when switching from a non-null previous track)
+      if (
+        isNewTrack &&
+        vTime > 5 &&
+        Math.abs(vTime - lastEmittedTime) < 1.5
+      ) {
+        staleHoldActive = true;
+        staleHoldStartedMs = now;
+        if (staleHoldTimer !== null) clearTimeout(staleHoldTimer);
+        staleHoldTimer = setTimeout(() => {
+          staleHoldTimer = null;
+          staleHoldActive = false;
+          emitState(false);
+        }, 500);
+      } else {
+        staleHoldActive = false;
+        if (staleHoldTimer !== null) {
+          clearTimeout(staleHoldTimer);
+          staleHoldTimer = null;
+        }
+      }
     } else if (!meta && lastVideoId !== null) {
       lastVideoId = null;
       videoIdChangedPerfMs = now;
+      staleHoldActive = false;
+      hasAudioProgressed = true;
+      cachedFirstVocalSec = null;
+      cleanupTextTrackListener();
     }
     cachedMeta = meta;
     lastMetaScrapeMs = now;
@@ -331,9 +473,36 @@
 
     const adNow = isAdShowing();
     if (adNow) {
+      const justEnteredAd = !lastAdShowing;
       lastAdShowing = true;
       stopHeartbeat();
       clearConfirmTimer();
+      // Emit ONE paused playback payload on false -> true ad transition so syncClock freezes cleanly.
+      if (justEnteredAd && cachedMeta) {
+        const video = findVideo();
+        const frozenTime =
+          video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
+        const frozenDur =
+          video && Number.isFinite(video.duration) ? video.duration : 0;
+        const payload = {
+          videoId: cachedMeta.videoId,
+          title: cachedMeta.title,
+          artist: cachedMeta.artist,
+          artworkUrl: cachedMeta.artworkUrl,
+          currentTime: frozenTime,
+          duration: frozenDur,
+          isPlaying: false,
+          playbackRate: 1.0,
+          sentAt: Date.now(),
+        };
+        if (cachedMeta.album) {
+          payload.album = cachedMeta.album;
+        }
+        if (safePostMessage({ type: "playback", payload })) {
+          lastSentIdle = false;
+          lastPushPerfMs = performance.now();
+        }
+      }
       return;
     }
     lastAdShowing = false;
@@ -357,13 +526,48 @@
       video && Number.isFinite(video.playbackRate) && video.playbackRate > 0
         ? video.playbackRate
         : 1.0;
-    const isPlaying = Boolean(
+
+    // Release stale hold as soon as currentTime resets < 3 or 500ms elapses
+    if (staleHoldActive) {
+      if (currentTime < 3 || performance.now() - staleHoldStartedMs >= 500) {
+        staleHoldActive = false;
+        if (staleHoldTimer !== null) {
+          clearTimeout(staleHoldTimer);
+          staleHoldTimer = null;
+        }
+      } else {
+        return;
+      }
+    }
+
+    // Flip pre-audio gate immediately once real audio advances or 3000ms failsafe hits
+    if (!hasAudioProgressed) {
+      if (
+        currentTime > initialTrackTime + 0.04 ||
+        performance.now() - trackLoadPerfNow > 3000
+      ) {
+        hasAudioProgressed = true;
+        if (progressFailSafeTimer !== null) {
+          clearTimeout(progressFailSafeTimer);
+          progressFailSafeTimer = null;
+        }
+      }
+    }
+
+    const mediaReadyPlaying = Boolean(
       video &&
         !video.paused &&
         !video.ended &&
         !isBuffering &&
         video.readyState >= 3
     );
+    const isPlaying = mediaReadyPlaying && hasAudioProgressed;
+    const isVideoMode = Boolean(
+      meta.artworkUrl && /i\.ytimg\.com\/vi\//i.test(meta.artworkUrl)
+    );
+    if (cachedFirstVocalSec === null && video) {
+      cachedFirstVocalSec = extractFirstVocalSec(video);
+    }
 
     const payload = {
       videoId: meta.videoId,
@@ -375,6 +579,8 @@
       isPlaying,
       playbackRate,
       sentAt: Date.now(),
+      isVideoMode,
+      firstVocalSec: cachedFirstVocalSec,
     };
     if (meta.album) {
       payload.album = meta.album;
@@ -383,8 +589,11 @@
     if (safePostMessage({ type: "playback", payload })) {
       lastSentIdle = false;
       lastPushPerfMs = performance.now();
+      lastEmittedVideoId = meta.videoId;
+      lastEmittedTitle = meta.title;
+      lastEmittedTime = currentTime;
     }
-    syncHeartbeat(isPlaying);
+    syncHeartbeat(mediaReadyPlaying);
   }
 
   function scheduleMetadataPush() {
@@ -412,6 +621,19 @@
       if (!video) return;
 
       const curTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      if (
+        !hasAudioProgressed &&
+        (curTime > initialTrackTime + 0.04 ||
+          performance.now() - trackLoadPerfNow > 3000)
+      ) {
+        hasAudioProgressed = true;
+        if (progressFailSafeTimer !== null) {
+          clearTimeout(progressFailSafeTimer);
+          progressFailSafeTimer = null;
+        }
+        emitState(false);
+        return;
+      }
       if (
         isBuffering &&
         !video.paused &&
@@ -466,7 +688,29 @@
       return;
     }
     if (type === "play" || type === "loadedmetadata" || type === "durationchange") {
+      if (type === "loadedmetadata") {
+        staleHoldActive = false;
+        if (staleHoldTimer !== null) {
+          clearTimeout(staleHoldTimer);
+          staleHoldTimer = null;
+        }
+        const v = currentVideo || findVideo();
+        initialTrackTime = v && Number.isFinite(v.currentTime) ? v.currentTime : 0;
+        hasAudioProgressed = false;
+        trackLoadPerfNow = performance.now();
+      }
       emitState(true);
+      return;
+    }
+    if (type === "emptied") {
+      staleHoldActive = false;
+      if (staleHoldTimer !== null) {
+        clearTimeout(staleHoldTimer);
+        staleHoldTimer = null;
+      }
+      hasAudioProgressed = false;
+      trackLoadPerfNow = performance.now();
+      initialTrackTime = 0;
       return;
     }
     emitState(false);
@@ -531,11 +775,10 @@
     adObserver = new MutationObserver(() => {
       const adNow = isAdShowing();
       if (adNow !== lastAdShowing) {
-        lastAdShowing = adNow;
         if (adNow) {
-          stopHeartbeat();
-          clearConfirmTimer();
+          emitState(false);
         } else {
+          lastAdShowing = false;
           emitState();
         }
       }

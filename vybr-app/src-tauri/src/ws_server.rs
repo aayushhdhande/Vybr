@@ -41,6 +41,10 @@ pub struct WsPlaybackPayload {
     pub playback_rate: f64,
     #[serde(default)]
     pub sent_at: u64,
+    #[serde(default)]
+    pub is_video_mode: Option<bool>,
+    #[serde(default)]
+    pub first_vocal_sec: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
