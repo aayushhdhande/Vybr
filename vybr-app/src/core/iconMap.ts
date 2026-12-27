@@ -457,7 +457,7 @@ const EMOJI_GROUPS: ReadonlyArray<[string, 1 | 2, readonly string[]]> = [
   ["🤞", 2, ["promise", "vow", "trust", "loyal", "loyalty", "swear", "vaada", "wada", "bharosa", "wafa", "hope", "faith", "wish"]],
   ["🙏", 2, ["sorry", "forgive", "maafi", "pray", "prayer", "dua", "ibadat", "sajda", "khuda", "rab", "rabba", "god", "blessed", "bless"]],
   ["😒", 1, ["jealous", "jealousy", "envy", "envious", "jalan", "bitter"]],
-  ["😤", 1, ["angry", "rage", "fury", "furious", "gussa", "junoon"]],
+  ["😤", 1, ["angry", "rage", "fury", "furious", "gussa", "junoon", "zid", "zidd", "ziddi"]],
   ["🌀", 2, ["crazy", "mad", "madness", "psycho", "insane", "obsession", "obsessed", "dizzy", "vertigo", "spiral", "chaos", "pagal", "paagal", "deewana", "deewani", "bechain", "bechaini"]],
   ["🕊️", 2, ["peace", "calm", "zen", "free", "freedom", "sukoon", "sukun", "qaraar", "shanti", "azaadi", "azaad", "dove", "bird", "birds", "parinda", "panchi", "kabootar", "wings", "wing", "pankh", "fly", "flies", "flying", "flight", "udna", "soar", "glide"]],
   ["🫧", 1, ["soul", "rooh", "mann", "bubble", "bubbles", "float", "floating", "hollow", "empty", "numb", "ehsaas", "jazbaat"]],
