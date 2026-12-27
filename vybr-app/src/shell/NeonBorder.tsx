@@ -1,153 +1,146 @@
-import { useEffect, useRef, useState } from "react";
-import { hexToRgb01 } from "../core/settingsStore";
-import type { AccentPalette, BorderSettings } from "../types/vybr";
+import { useEffect, useRef } from "react";
+import type { AccentPalette, VybrSettings } from "../types/vybr";
 
 export interface NeonBorderProps {
-  settings: BorderSettings;
+  settings: VybrSettings;
   palette: AccentPalette;
   isPlaying: boolean;
-  pulseTrigger: number;
+  pulseTrigger?: string | number;
+  trackKey?: string | null;
+  isPhraseStart?: boolean;
 }
 
-const VERT_SRC = `
-attribute vec2 a_position;
-void main() {
-  gl_Position = vec4(a_position, 0.0, 1.0);
-}
-`;
+const BLOOM_SPRITE_SIZE = 128;
+const BLOOM_SAMPLES = 26;
+const RIM_SEGMENTS = 48;
+const DPR_CAP = 1.5;
 
-const FRAG_SRC = `
-precision mediump float;
-
-uniform vec2 u_resolution;
-uniform float u_scale;
-uniform vec3 u_primary;
-uniform vec3 u_secondary;
-uniform float u_angle;
-uniform float u_pulsePhase;
-uniform float u_thickness;
-uniform float u_glowIntensity;
-uniform float u_brightness;
-uniform float u_activeFade;
-uniform float u_beatEnergy;
-uniform int u_mode; // 0 = revolving, 1 = pulse, 2 = static
-
-float sdRoundedBox(vec2 p, vec2 b, float r) {
-  vec2 q = abs(p) - b + vec2(r);
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+interface Rgb {
+  r: number;
+  g: number;
+  b: number;
 }
 
-void main() {
-  vec2 halfSize = 0.5 * u_resolution;
-  vec2 p = gl_FragCoord.xy - halfSize;
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
 
-  float cornerRadius = 14.0 * u_scale;
-  float sd = sdRoundedBox(p, halfSize, cornerRadius);
-  float edgeDist = -sd;
-
-  if (edgeDist < -1.5) {
-    gl_FragColor = vec4(0.0);
-    return;
+function parseHexRgb(hex: string): Rgb {
+  if (typeof hex !== "string") return { r: 255, g: 42, b: 60 };
+  const cleaned = hex.trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    return {
+      r: parseInt(cleaned[0] + cleaned[0], 16),
+      g: parseInt(cleaned[1] + cleaned[1], 16),
+      b: parseInt(cleaned[2] + cleaned[2], 16),
+    };
   }
-
-  // Constant-speed normalized perimeter progress t in [0, 1)
-  float topDist = halfSize.y - p.y;
-  float rightDist = halfSize.x - p.x;
-  float botDist = halfSize.y + p.y;
-  float leftDist = halfSize.x + p.x;
-  float minDist = min(min(topDist, botDist), min(leftDist, rightDist));
-
-  float perim = max(1.0, 2.0 * (u_resolution.x + u_resolution.y));
-  float s = 0.0;
-  if (minDist == topDist) {
-    s = p.x + halfSize.x;
-  } else if (minDist == rightDist) {
-    s = u_resolution.x + (halfSize.y - p.y);
-  } else if (minDist == botDist) {
-    s = u_resolution.x + u_resolution.y + (halfSize.x - p.x);
-  } else {
-    s = 2.0 * u_resolution.x + u_resolution.y + (p.y + halfSize.y);
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return {
+      r: parseInt(cleaned.slice(0, 2), 16),
+      g: parseInt(cleaned.slice(2, 4), 16),
+      b: parseInt(cleaned.slice(4, 6), 16),
+    };
   }
-  float t = fract(s / perim);
-
-  vec3 beamColor = u_primary;
-  float arcIntensity = 1.0;
-
-  if (u_mode == 0) {
-    // Revolving: two opposing comet arcs with smooth exponential trailing tails
-    float d1Back = fract(u_angle - t);
-    float d1Fwd = fract(t - u_angle);
-    float beam1 = max(exp(-d1Back * 6.4), exp(-d1Fwd * 85.0));
-
-    float angle2 = fract(u_angle + 0.5);
-    float d2Back = fract(angle2 - t);
-    float d2Fwd = fract(t - angle2);
-    float beam2 = max(exp(-d2Back * 6.4), exp(-d2Fwd * 85.0));
-
-    float sumBeam = beam1 + beam2;
-    vec3 mixed = (u_primary * beam1 + u_secondary * beam2) / max(0.0001, sumBeam);
-    float ambient = 0.07;
-    vec3 ambientColor = mix(u_primary, u_secondary, 0.5 + 0.5 * sin(t * 6.2831853));
-
-    beamColor = mix(ambientColor, mixed, clamp(sumBeam * 1.4, 0.0, 1.0));
-    arcIntensity = ambient + clamp(sumBeam, 0.0, 1.0) * 0.96;
-  } else if (u_mode == 1) {
-    // Pulse: full perimeter breathes smoothly with subtle dual-color gradient
-    float wave = 0.5 + 0.5 * sin((t - u_angle * 0.4) * 6.2831853);
-    beamColor = mix(u_primary, u_secondary, wave);
-    arcIntensity = 0.58 + 0.42 * sin(u_pulsePhase);
-  } else {
-    // Static: clean steady dual-tone edge glow
-    float wave = 0.5 + 0.5 * sin(t * 6.2831853);
-    beamColor = mix(u_primary, u_secondary, wave);
-    arcIntensity = 0.92;
-  }
-
-  float outsideMask = smoothstep(-1.0, 0.5, edgeDist);
-  float clampedDist = max(0.0, edgeDist);
-
-  float coreThick = max(0.9, u_thickness) * u_scale;
-  float core = exp(-clampedDist / coreThick) * outsideMask;
-
-  float glowSpread = (20.0 + 76.0 * u_glowIntensity) * u_scale * (1.0 + 0.38 * u_beatEnergy);
-  float bloom = exp(-clampedDist / glowSpread) * u_glowIntensity * 0.68 * outsideMask;
-  float centerFade = 1.0 - smoothstep(glowSpread * 2.1, glowSpread * 3.8, clampedDist);
-
-  float energy = (core * (0.95 + 0.42 * u_beatEnergy) + bloom * centerFade)
-    * arcIntensity
-    * u_brightness
-    * u_activeFade;
-
-  float alpha = clamp(energy, 0.0, 1.0);
-  // Subtle hot white core near the outer rim for crisp neon definition
-  vec3 finalColor = mix(beamColor, vec3(1.0), core * 0.28 * arcIntensity);
-
-  // Strictly premultiplied RGBA output
-  gl_FragColor = vec4(finalColor * alpha, alpha);
-}
-`;
-
-function compileShader(
-  gl: WebGLRenderingContext,
-  type: number,
-  source: string,
-): WebGLShader | null {
-  const shader = gl.createShader(type);
-  if (!shader) return null;
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    console.warn("[vybr-border] Shader compile error:", gl.getShaderInfoLog(shader));
-    gl.deleteShader(shader);
-    return null;
-  }
-  return shader;
+  return { r: 255, g: 42, b: 60 };
 }
 
-function modeToInt(mode: BorderSettings["mode"]): number {
-  if (mode === "pulse") return 1;
-  if (mode === "static") return 2;
-  return 0;
+function blendTowardWhite(rgb: Rgb, amount: number): string {
+  const t = clamp(amount, 0, 1);
+  const r = Math.round(rgb.r + (255 - rgb.r) * t);
+  const g = Math.round(rgb.g + (255 - rgb.g) * t);
+  const b = Math.round(rgb.b + (255 - rgb.b) * t);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+/** 5-stop smooth Gaussian falloff radial glow sprite (zero hard edge, zero whiteout). */
+function createBloomSprite(rgb: Rgb): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = BLOOM_SPRITE_SIZE;
+  canvas.height = BLOOM_SPRITE_SIZE;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+
+  const half = BLOOM_SPRITE_SIZE * 0.5;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0.0, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.55)`);
+  grad.addColorStop(0.24, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.30)`);
+  grad.addColorStop(0.5, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.12)`);
+  grad.addColorStop(0.76, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.03)`);
+  grad.addColorStop(1.0, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.0)`);
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, BLOOM_SPRITE_SIZE, BLOOM_SPRITE_SIZE);
+  return canvas;
+}
+
+function wrap01(s: number): number {
+  const m = s % 1;
+  return m < 0 ? m + 1 : m;
+}
+
+function getPerimeterPoint(
+  sRaw: number,
+  width: number,
+  height: number,
+  inset: number,
+): { x: number; y: number } {
+  const s = wrap01(sRaw);
+  const perim = Math.max(1, 2 * (width + height));
+  const dist = s * perim;
+  const left = inset;
+  const top = inset;
+  const right = Math.max(inset, width - inset);
+  const bottom = Math.max(inset, height - inset);
+
+  if (dist <= width) {
+    // Top edge: TL -> TR
+    const t = width > 0 ? dist / width : 0;
+    return { x: left + (right - left) * t, y: top };
+  }
+  if (dist <= width + height) {
+    // Right edge: TR -> BR
+    const t = height > 0 ? (dist - width) / height : 0;
+    return { x: right, y: top + (bottom - top) * t };
+  }
+  if (dist <= 2 * width + height) {
+    // Bottom edge: BR -> BL
+    const t = width > 0 ? (dist - width - height) / width : 0;
+    return { x: right - (right - left) * t, y: bottom };
+  }
+  // Left edge: BL -> TL
+  const t = height > 0 ? (dist - 2 * width - height) / height : 0;
+  return { x: left, y: bottom - (bottom - top) * t };
+}
+
+function distToNearestCornerPx(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): number {
+  const dx = Math.min(x, Math.max(0, width - x));
+  const dy = Math.min(y, Math.max(0, height - y));
+  return Math.hypot(dx, dy);
+}
+
+/** Collect any corner fractions strictly inside the forward wrapped arc (s0 -> s1). */
+function getCrossedCornerFractions(
+  s0Raw: number,
+  span: number,
+  corners: readonly number[],
+): number[] {
+  const s0 = wrap01(s0Raw);
+  const crossed: number[] = [];
+  for (let i = 0; i < corners.length; i += 1) {
+    const c = corners[i];
+    const rel = wrap01(c - s0);
+    if (rel > 0.0001 && rel < span - 0.0001) {
+      crossed.push(rel);
+    }
+  }
+  if (crossed.length > 1) crossed.sort((a, b) => a - b);
+  return crossed;
 }
 
 export function NeonBorder({
@@ -155,251 +148,363 @@ export function NeonBorder({
   palette,
   isPlaying,
   pulseTrigger,
+  trackKey = null,
+  isPhraseStart = false,
 }: NeonBorderProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [useCssFallback, setUseCssFallback] = useState(false);
 
   const settingsRef = useRef(settings);
   const paletteRef = useRef(palette);
   const isPlayingRef = useRef(isPlaying);
-  const lastPulseTriggerRef = useRef(pulseTrigger);
-
-  // Imperative animation state (zero React re-renders)
-  const animRef = useRef({
-    velocity: isPlaying ? settings.speed : 0,
-    angle: 0.12,
-    pulsePhase: 0,
-    activeFade: isPlaying ? 1.0 : 0.32,
-    pulseEnergy: 0,
-    lastTs: 0,
-    rafId: 0,
-    scale: 0.75,
-  });
-
-  const wakeLoopRef = useRef<() => void>(() => {});
+  const isPhraseStartRef = useRef(isPhraseStart);
 
   settingsRef.current = settings;
   paletteRef.current = palette;
   isPlayingRef.current = isPlaying;
+  isPhraseStartRef.current = isPhraseStart;
 
-  // Trigger beat pulse energy on active word hits
+  const prevPulseRef = useRef<string | number | undefined>(pulseTrigger);
+  const prevTrackKeyRef = useRef<string | null>(trackKey);
+  const lastOnsetPerfRef = useRef<number>(0);
+
+  // Imperative continuous animation state (zero React setState inside rAF)
+  const animRef = useRef({
+    orbitPos: 0.08,
+    motionEnergy: isPlaying ? 1.0 : 0.0,
+    tempoFactor: 1.0,
+    bloomSurge: 0.0,
+    coreFlash: 0.0,
+    speedKick: 0.0,
+    lastFrameMs: 0,
+    rafId: null as number | null,
+  });
+
+  const wakeLoopRef = useRef<() => void>(() => {});
+
+  // Zero-backend word-cadence reactivity (strict seek & track-switch guard)
   useEffect(() => {
-    if (pulseTrigger !== lastPulseTriggerRef.current) {
-      lastPulseTriggerRef.current = pulseTrigger;
-      if (settingsRef.current.enabled && settingsRef.current.beatReactive && isPlayingRef.current) {
-        animRef.current.pulseEnergy = Math.min(1.0, animRef.current.pulseEnergy + 0.85);
-        wakeLoopRef.current();
-      }
-    }
-  }, [pulseTrigger]);
+    const sameTrack = trackKey === prevTrackKeyRef.current;
+    const prevTrigger = prevPulseRef.current;
+    const triggerStr = pulseTrigger === undefined ? "" : String(pulseTrigger);
+    const prevStr = prevTrigger === undefined ? "" : String(prevTrigger);
 
-  // Restart loop when settings, palette, or playing state change
+    prevTrackKeyRef.current = trackKey;
+    prevPulseRef.current = pulseTrigger;
+
+    if (!sameTrack) {
+      lastOnsetPerfRef.current = 0;
+      return;
+    }
+
+    if (
+      settingsRef.current.borderMode === "off" ||
+      settingsRef.current.borderReactivity !== "cadence" ||
+      !isPlayingRef.current ||
+      !prevStr ||
+      !triggerStr ||
+      triggerStr === prevStr
+    ) {
+      return;
+    }
+
+    const now = performance.now();
+    const anim = animRef.current;
+    if (lastOnsetPerfRef.current > 0) {
+      const elapsedSec = (now - lastOnsetPerfRef.current) / 1000;
+      const delta = clamp(elapsedSec, 0.16, 1.5);
+      const instantTempo = clamp(0.55 / delta, 0.7, 1.75);
+      anim.tempoFactor = anim.tempoFactor * 0.68 + instantTempo * 0.32;
+    }
+    lastOnsetPerfRef.current = now;
+
+    const phrase = isPhraseStartRef.current;
+    const strength = clamp(settingsRef.current.borderBeatStrength, 0.0, 2.0);
+    if (strength <= 0.001) return;
+    anim.bloomSurge = Math.min(1.0, anim.bloomSurge + (phrase ? 0.88 : 0.56) * strength);
+    anim.coreFlash = Math.min(1.0, anim.coreFlash + (phrase ? 1.0 : 0.78) * strength);
+    anim.speedKick = Math.min(0.28, anim.speedKick + (phrase ? 0.14 : 0.095) * strength);
+
+    wakeLoopRef.current();
+  }, [pulseTrigger, trackKey]);
+
+  // Wake rAF immediately on palette, slider, mode, or play/pause changes
   useEffect(() => {
     wakeLoopRef.current();
-  }, [settings, palette, isPlaying]);
+  }, [
+    settings.borderMode,
+    settings.borderGlow,
+    settings.borderThickness,
+    settings.borderReactivity,
+    palette.primary,
+    palette.secondary,
+    isPlaying,
+  ]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const gl = canvas.getContext("webgl", {
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: false,
-      powerPreference: "low-power",
-    });
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return;
 
-    if (!gl) {
-      setUseCssFallback(true);
-      return;
-    }
+    let width = Math.max(1, Math.round(window.innerWidth));
+    let height = Math.max(1, Math.round(window.innerHeight));
+    let dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
 
-    const vert = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
-    const frag = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
-    if (!vert || !frag) {
-      setUseCssFallback(true);
-      return;
-    }
+    let cachedPrimary = paletteRef.current.primary;
+    let cachedSecondary = paletteRef.current.secondary;
+    let primaryRgb = parseHexRgb(cachedPrimary);
+    let secondaryRgb = parseHexRgb(cachedSecondary);
+    let primarySprite = createBloomSprite(primaryRgb);
+    let secondarySprite = createBloomSprite(secondaryRgb);
 
-    const program = gl.createProgram();
-    if (!program) {
-      setUseCssFallback(true);
-      return;
-    }
-    gl.attachShader(program, vert);
-    gl.attachShader(program, frag);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      console.warn("[vybr-border] Program link error:", gl.getProgramInfoLog(program));
-      setUseCssFallback(true);
-      return;
-    }
-
-    const quadBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-      gl.STATIC_DRAW,
-    );
-
-    const aPos = gl.getAttribLocation(program, "a_position");
-    const uResolution = gl.getUniformLocation(program, "u_resolution");
-    const uScale = gl.getUniformLocation(program, "u_scale");
-    const uPrimary = gl.getUniformLocation(program, "u_primary");
-    const uSecondary = gl.getUniformLocation(program, "u_secondary");
-    const uAngle = gl.getUniformLocation(program, "u_angle");
-    const uPulsePhase = gl.getUniformLocation(program, "u_pulsePhase");
-    const uThickness = gl.getUniformLocation(program, "u_thickness");
-    const uGlowIntensity = gl.getUniformLocation(program, "u_glowIntensity");
-    const uBrightness = gl.getUniformLocation(program, "u_brightness");
-    const uActiveFade = gl.getUniformLocation(program, "u_activeFade");
-    const uBeatEnergy = gl.getUniformLocation(program, "u_beatEnergy");
-    const uMode = gl.getUniformLocation(program, "u_mode");
+    const ensureSprites = () => {
+      const pHex = paletteRef.current.primary;
+      const sHex = paletteRef.current.secondary;
+      if (pHex !== cachedPrimary) {
+        cachedPrimary = pHex;
+        primaryRgb = parseHexRgb(pHex);
+        primarySprite = createBloomSprite(primaryRgb);
+      }
+      if (sHex !== cachedSecondary) {
+        cachedSecondary = sHex;
+        secondaryRgb = parseHexRgb(sHex);
+        secondarySprite = createBloomSprite(secondaryRgb);
+      }
+    };
 
     const syncCanvasSize = () => {
-      const renderScale = Math.min(window.devicePixelRatio || 1, 1.0) * 0.75;
-      animRef.current.scale = renderScale;
-      const w = Math.max(1, Math.round(window.innerWidth * renderScale));
-      const h = Math.max(1, Math.round(window.innerHeight * renderScale));
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
+      width = Math.max(1, Math.round(window.innerWidth));
+      height = Math.max(1, Math.round(window.innerHeight));
+      dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    };
+
+    const drawArc = (
+      startFrac: number,
+      arcSpan: number,
+      rgb: Rgb,
+      sprite: HTMLCanvasElement,
+      corners: readonly number[],
+      bloomRadius: number,
+      thickness: number,
+      bloomSurge: number,
+      coreFlash: number,
+    ) => {
+      // Layer 2: Wide inward diffusion bloom (drawn first, 'screen' avoids whiteout fog)
+      ctx.globalCompositeOperation = "screen";
+      const size = bloomRadius * 2;
+      const cornerThresh = bloomRadius * 0.45;
+
+      for (let i = 0; i < BLOOM_SAMPLES; i += 1) {
+        const t = BLOOM_SAMPLES > 1 ? i / (BLOOM_SAMPLES - 1) : 0.5;
+        const weight = Math.pow(Math.sin(t * Math.PI), 1.65);
+        if (weight <= 0.015) continue;
+
+        const pt = getPerimeterPoint(startFrac + t * arcSpan, width, height, 0);
+        const cornerDist = distToNearestCornerPx(pt.x, pt.y, width, height);
+        const cornerAtten = cornerDist < cornerThresh ? 0.72 : 1.0;
+
+        ctx.globalAlpha = clamp(
+          weight * (0.26 + bloomSurge * 0.36) * cornerAtten,
+          0,
+          0.95,
+        );
+        ctx.drawImage(sprite, pt.x - bloomRadius, pt.y - bloomRadius, size, size);
       }
-      gl.viewport(0, 0, canvas.width, canvas.height);
+
+      // Layer 1: Corner-exact incandescent outer rim (drawn second)
+      ctx.globalCompositeOperation = "source-over";
+      ctx.lineJoin = "round";
+      ctx.lineCap = "butt";
+
+      const baseRimColor = `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
+      const crestColor = blendTowardWhite(rgb, 0.55 + coreFlash * 0.35);
+      const stepSpan = arcSpan / RIM_SEGMENTS;
+
+      for (let i = 0; i < RIM_SEGMENTS; i += 1) {
+        const tMid = (i + 0.5) / RIM_SEGMENTS;
+        const weight = Math.pow(Math.sin(tMid * Math.PI), 1.65);
+        if (weight <= 0.01) continue;
+
+        const s0 = startFrac + i * stepSpan;
+        const crossed = getCrossedCornerFractions(s0, stepSpan, corners);
+
+        const pStart = getPerimeterPoint(s0, width, height, 1);
+        const pEnd = getPerimeterPoint(s0 + stepSpan, width, height, 1);
+
+        // Pass 1A: Saturated outer rim
+        ctx.beginPath();
+        ctx.moveTo(pStart.x, pStart.y);
+        for (let c = 0; c < crossed.length; c += 1) {
+          const cp = getPerimeterPoint(s0 + crossed[c], width, height, 1);
+          ctx.lineTo(cp.x, cp.y);
+        }
+        ctx.lineTo(pEnd.x, pEnd.y);
+        ctx.lineWidth = (3.0 + coreFlash * 1.8) * thickness;
+        ctx.strokeStyle = baseRimColor;
+        ctx.globalAlpha = clamp(weight * (0.82 + coreFlash * 0.18), 0, 1);
+        ctx.stroke();
+
+        // Pass 1B: White-hot incandescent crest (only where weight > 0.30)
+        if (weight > 0.3) {
+          ctx.lineWidth = (1.35 + coreFlash * 0.9) * thickness;
+          ctx.strokeStyle = crestColor;
+          ctx.globalAlpha = clamp(
+            ((weight - 0.3) / 0.7) * (0.78 + coreFlash * 0.22),
+            0,
+            1,
+          );
+          ctx.stroke();
+        }
+      }
     };
 
     const drawFrame = () => {
+      ensureSprites();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, width, height);
+
       const s = settingsRef.current;
-      const pal = paletteRef.current;
+      if (s.borderMode === "off") return;
+
       const anim = animRef.current;
+      const perim = Math.max(1, 2 * (width + height));
+      const corners = [0, width / perim, (width + height) / perim, (2 * width + height) / perim];
 
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      const glowScale = clamp(s.borderGlow, 0.2, 1.8);
+      const thickness = clamp(s.borderThickness, 0.5, 2.0);
+      const bloomRadius =
+        Math.min(width, height) * 0.135 * glowScale * (1 + anim.bloomSurge * 0.85);
 
-      if (!s.enabled) {
-        return;
+      if (s.borderMode === "comet") {
+        // Asymmetric dark-gap traveling arc (~46% lit, ~54% pitch black)
+        drawArc(
+          anim.orbitPos,
+          0.46,
+          primaryRgb,
+          primarySprite,
+          corners,
+          bloomRadius,
+          thickness,
+          anim.bloomSurge,
+          anim.coreFlash,
+        );
+      } else {
+        // Dual mode: primary + opposing secondary arc with dark breathing troughs
+        drawArc(
+          anim.orbitPos,
+          0.4,
+          primaryRgb,
+          primarySprite,
+          corners,
+          bloomRadius,
+          thickness,
+          anim.bloomSurge,
+          anim.coreFlash,
+        );
+        drawArc(
+          wrap01(anim.orbitPos + 0.5),
+          0.34,
+          secondaryRgb,
+          secondarySprite,
+          corners,
+          bloomRadius * 0.94,
+          thickness,
+          anim.bloomSurge * 0.85,
+          anim.coreFlash * 0.85,
+        );
       }
 
-      const [pr, pg, pb] = hexToRgb01(pal.primary);
-      const [sr, sg, sb] = hexToRgb01(pal.secondary);
-
-      gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
-      gl.enableVertexAttribArray(aPos);
-      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
-      gl.uniform2f(uResolution, canvas.width, canvas.height);
-      gl.uniform1f(uScale, anim.scale);
-      gl.uniform3f(uPrimary, pr, pg, pb);
-      gl.uniform3f(uSecondary, sr, sg, sb);
-      gl.uniform1f(uAngle, anim.angle);
-      gl.uniform1f(uPulsePhase, anim.pulsePhase);
-      gl.uniform1f(uThickness, s.thickness);
-      gl.uniform1f(uGlowIntensity, s.glowIntensity);
-      gl.uniform1f(uBrightness, s.brightness);
-      gl.uniform1f(uActiveFade, anim.activeFade);
-      gl.uniform1f(uBeatEnergy, s.beatReactive ? anim.pulseEnergy : 0.0);
-      gl.uniform1i(uMode, modeToInt(s.mode));
-
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
     };
 
     const tick = (now: number) => {
       const anim = animRef.current;
-      const s = settingsRef.current;
-      const playing = isPlayingRef.current;
+      anim.rafId = null;
 
-      if (!s.enabled) {
-        anim.rafId = 0;
-        anim.lastTs = 0;
+      const s = settingsRef.current;
+      if (s.borderMode === "off") {
         drawFrame();
         return;
       }
 
-      const dt = anim.lastTs > 0 ? Math.min(0.05, Math.max(0.001, (now - anim.lastTs) / 1000)) : 0.016;
-      anim.lastTs = now;
+      const dt =
+        anim.lastFrameMs > 0
+          ? Math.min(0.05, Math.max(0.001, (now - anim.lastFrameMs) / 1000))
+          : 0.016;
+      anim.lastFrameMs = now;
 
-      const targetVel = playing ? s.speed : 0.0;
-      const targetFade = playing ? 1.0 : 0.32;
-      const velRate = playing ? 4.0 : 3.4; // Smooth ~1s pause deceleration
-      const fadeRate = playing ? 3.5 : 2.6;
+      const playing = isPlayingRef.current;
+      const targetEnergy = playing ? 1.0 : 0.0;
+      anim.motionEnergy += (targetEnergy - anim.motionEnergy) * (1 - Math.exp(-3.6 * dt));
+      if (!playing && anim.motionEnergy < 0.002) anim.motionEnergy = 0;
 
-      anim.velocity += (targetVel - anim.velocity) * Math.min(1, dt * velRate);
-      if (!playing && anim.velocity < 0.0008) {
-        anim.velocity = 0;
-      }
+      anim.bloomSurge *= Math.exp(-4.2 * dt);
+      if (anim.bloomSurge < 0.002) anim.bloomSurge = 0;
 
-      anim.activeFade += (targetFade - anim.activeFade) * Math.min(1, dt * fadeRate);
-      anim.angle = (anim.angle + anim.velocity * 0.095 * dt) % 1.0;
+      anim.coreFlash *= Math.exp(-6.0 * dt);
+      if (anim.coreFlash < 0.002) anim.coreFlash = 0;
 
-      if (playing && s.mode === "pulse") {
-        anim.pulsePhase = (anim.pulsePhase + dt * (1.8 * Math.max(0.2, s.speed))) % (Math.PI * 2);
-      }
+      anim.speedKick *= Math.exp(-4.0 * dt);
+      if (anim.speedKick < 0.002) anim.speedKick = 0;
 
-      if (anim.pulseEnergy > 0) {
-        anim.pulseEnergy *= Math.exp(-dt / 0.14);
-        if (anim.pulseEnergy < 0.0015) {
-          anim.pulseEnergy = 0;
-        }
-      }
+      const isCalm = s.borderReactivity === "calm";
+      const baseSpeed = isCalm ? 0.042 : 0.058 * anim.tempoFactor;
+      const liveSpeed = baseSpeed + (isCalm ? 0 : anim.speedKick);
+      anim.orbitPos = wrap01(anim.orbitPos + liveSpeed * dt * anim.motionEnergy);
 
       drawFrame();
 
       const settledIdle =
         !playing &&
-        anim.velocity < 0.001 &&
-        Math.abs(anim.activeFade - 0.32) < 0.002 &&
-        anim.pulseEnergy < 0.002;
+        anim.motionEnergy < 0.002 &&
+        anim.bloomSurge < 0.002 &&
+        anim.coreFlash < 0.002 &&
+        anim.speedKick < 0.002;
 
       if (settledIdle) {
-        anim.activeFade = 0.32;
-        anim.velocity = 0;
-        anim.pulseEnergy = 0;
-        drawFrame();
-        anim.rafId = 0;
-        anim.lastTs = 0;
+        anim.lastFrameMs = 0;
         return;
       }
 
-      anim.rafId = requestAnimationFrame(tick);
+      anim.rafId = window.requestAnimationFrame(tick);
     };
 
     const wakeLoop = () => {
       syncCanvasSize();
-      if (!settingsRef.current.enabled) {
-        if (animRef.current.rafId) {
-          cancelAnimationFrame(animRef.current.rafId);
-          animRef.current.rafId = 0;
+      if (settingsRef.current.borderMode === "off") {
+        if (animRef.current.rafId !== null) {
+          window.cancelAnimationFrame(animRef.current.rafId);
+          animRef.current.rafId = null;
         }
         drawFrame();
         return;
       }
-      if (!animRef.current.rafId) {
-        animRef.current.lastTs = 0;
-        animRef.current.rafId = requestAnimationFrame(tick);
+      if (animRef.current.rafId === null) {
+        animRef.current.lastFrameMs = performance.now();
+        animRef.current.rafId = window.requestAnimationFrame(tick);
       }
     };
-
     wakeLoopRef.current = wakeLoop;
 
-    const handleContextLost = (e: Event) => {
-      e.preventDefault();
-      if (animRef.current.rafId) {
-        cancelAnimationFrame(animRef.current.rafId);
-        animRef.current.rafId = 0;
-      }
-      setUseCssFallback(true);
-    };
-
-    const resizeObserver = new ResizeObserver(() => {
+    const handleViewportChange = () => {
       syncCanvasSize();
       drawFrame();
       wakeLoop();
-    });
-    resizeObserver.observe(document.documentElement);
-    window.addEventListener("resize", syncCanvasSize);
-    canvas.addEventListener("webglcontextlost", handleContextLost);
+    };
+
+    const ro = new ResizeObserver(handleViewportChange);
+    ro.observe(document.documentElement);
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("orientationchange", handleViewportChange);
+    window.visualViewport?.addEventListener("resize", handleViewportChange);
 
     syncCanvasSize();
     drawFrame();
@@ -407,39 +512,16 @@ export function NeonBorder({
 
     return () => {
       wakeLoopRef.current = () => {};
-      if (animRef.current.rafId) {
-        cancelAnimationFrame(animRef.current.rafId);
-        animRef.current.rafId = 0;
+      if (animRef.current.rafId !== null) {
+        window.cancelAnimationFrame(animRef.current.rafId);
+        animRef.current.rafId = null;
       }
-      resizeObserver.disconnect();
-      window.removeEventListener("resize", syncCanvasSize);
-      canvas.removeEventListener("webglcontextlost", handleContextLost);
-      gl.deleteBuffer(quadBuffer);
-      gl.deleteProgram(program);
-      gl.deleteShader(vert);
-      gl.deleteShader(frag);
+      ro.disconnect();
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("orientationchange", handleViewportChange);
+      window.visualViewport?.removeEventListener("resize", handleViewportChange);
     };
   }, []);
-
-  if (useCssFallback) {
-    if (!settings.enabled) return null;
-    const opacity = (isPlaying ? 0.85 : 0.3) * settings.brightness;
-    return (
-      <div
-        aria-hidden="true"
-        style={{
-          position: "fixed",
-          inset: 0,
-          pointerEvents: "none",
-          zIndex: 40,
-          opacity,
-          borderRadius: "14px",
-          boxShadow: `inset 0 0 ${Math.round(14 + 34 * settings.glowIntensity)}px ${palette.glow}, inset 0 0 0 ${Math.max(1, settings.thickness)}px ${palette.primary}`,
-          transition: "opacity 400ms ease",
-        }}
-      />
-    );
-  }
 
   return (
     <canvas
@@ -451,7 +533,7 @@ export function NeonBorder({
         width: "100%",
         height: "100%",
         pointerEvents: "none",
-        zIndex: 40,
+        zIndex: 20,
       }}
     />
   );
