@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { HostStatusCard } from "./components/HostStatusCard";
 import {
   extractAlbumPalette,
   FALLBACK_PALETTE,
@@ -32,6 +35,8 @@ import {
   usePlaybackSync,
 } from "./core/syncClock";
 import { pickSmartStyle } from "./core/smartStylePicker";
+import { isTauriRuntime, subscribeHostLink } from "./core/transport";
+import { preloadBundledFonts } from "./styles/fontRegistry";
 import { AlbumArtView } from "./shell/AlbumArtView";
 import { DynamicIsland } from "./shell/DynamicIsland";
 import { NeonBorder } from "./shell/NeonBorder";
@@ -47,9 +52,23 @@ import type {
   VybrSettings,
 } from "./types/vybr";
 
-function isTauriRuntime(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+interface LanStatus {
+  running: boolean;
+  lanIp: string;
+  port: number;
+  url: string;
+  connectedClients: number;
+  hostRenderEnabled: boolean;
 }
+
+const DEFAULT_LAN_STATUS: LanStatus = {
+  running: false,
+  lanIp: "",
+  port: 47292,
+  url: "",
+  connectedClients: 0,
+  hostRenderEnabled: true,
+};
 
 const EMPTY_LYRICS: LyricsData = {
   videoId: "",
@@ -61,8 +80,39 @@ const EMPTY_LYRICS: LyricsData = {
 
 const EMPTY_CANDIDATE_INFO = { count: 0, currentIndex: 0 };
 
-export function App() {
+interface VybrStageAppProps {
+  lanRunning: boolean;
+  lanUrl: string;
+  onStartLanHost?: () => void;
+  onStopLanHost?: () => void;
+}
+
+function VybrStageApp({
+  lanRunning,
+  lanUrl,
+  onStartLanHost,
+  onStopLanHost,
+}: VybrStageAppProps) {
   const livePlayback = usePlaybackSync();
+  const [hostLinkConnected, setHostLinkConnected] = useState(true);
+
+  useEffect(() => {
+    preloadBundledFonts();
+  }, []);
+
+  useEffect(() => {
+    if (isTauriRuntime()) return;
+    return subscribeHostLink(setHostLinkConnected);
+  }, []);
+
+  useEffect(() => {
+    if (isTauriRuntime()) return;
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
 
   const [settings, setSettings] = useState<VybrSettings>(() => loadSettings());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -695,7 +745,27 @@ export function App() {
 
   const handleToggleFullscreen = useCallback(() => {
     if (!isTauriRuntime()) {
-      setIsFullscreen((prev) => !prev);
+      const doc = document as Document & {
+        webkitExitFullscreen?: () => Promise<void>;
+      };
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void>;
+      };
+      if (document.fullscreenElement) {
+        const exitFn = doc.exitFullscreen?.bind(doc) ?? doc.webkitExitFullscreen?.bind(doc);
+        if (exitFn) {
+          void Promise.resolve(exitFn()).catch(() => {});
+        } else {
+          setIsFullscreen(false);
+        }
+      } else {
+        const reqFn = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el);
+        if (reqFn) {
+          void Promise.resolve(reqFn()).catch(() => {});
+        } else {
+          setIsFullscreen((prev) => !prev);
+        }
+      }
       return;
     }
     const win = getCurrentWindow();
@@ -1316,6 +1386,7 @@ export function App() {
         viewMode={viewMode}
         isModalOpen={isSettingsOpen || isStylesOpen}
         isStylesOpen={isStylesOpen}
+        touchWakeSignal={touchWakeSignal}
         onSelectStyle={handleManualStyleSelect}
         onOpenStyles={handleOpenStyles}
         onUpdateSettings={handleUpdateSettings}
@@ -1368,6 +1439,10 @@ export function App() {
           onToggleFullscreen={handleToggleFullscreen}
           onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
           onClose={() => setIsSettingsOpen(false)}
+          lanRunning={lanRunning}
+          lanUrl={lanUrl}
+          onStartLanHost={onStartLanHost}
+          onStopLanHost={onStopLanHost}
         />
       )}
       {/* 4B. Subtle Transient Smart Auto Toast Pill (2.5s) */}
@@ -1517,7 +1592,126 @@ export function App() {
           </button>
         </div>
       )}
+      {/* Subtle remote browser disconnected pill */}
+      {!isTauriRuntime() && !hostLinkConnected && (
+        <div
+          aria-live="polite"
+          style={{
+            position: "fixed",
+            top: "calc(var(--safe-top, 0px) + 64px)",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 38,
+            pointerEvents: "none",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "7px",
+            padding: "6px 12px",
+            borderRadius: "999px",
+            background: "rgba(24, 18, 18, 0.88)",
+            border: "1px solid rgba(239, 68, 68, 0.35)",
+            color: "#FCA5A5",
+            fontSize: "11.5px",
+            fontWeight: 500,
+            whiteSpace: "nowrap",
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: "6px",
+              height: "6px",
+              borderRadius: "50%",
+              background: "#EF4444",
+            }}
+          />
+          Reconnecting to Vybr Host…
+        </div>
+      )}
     </main>
+  );
+}
+
+/**
+ * Thin zero-render Host Mode gate.
+ * When LAN Host Mode is running and local rendering is OFF (always the default on
+ * launch, server start, and hide-to-tray), VybrStageApp is completely unmounted:
+ * zero rAF loops, zero canvases, zero WebGL shaders, zero syncClock subscriptions.
+ */
+export function App() {
+  const [lanStatus, setLanStatus] = useState<LanStatus>(DEFAULT_LAN_STATUS);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+
+    void invoke<LanStatus>("get_lan_status")
+      .then((status) => {
+        if (active && status) {
+          setLanStatus(status);
+        }
+      })
+      .catch(() => {});
+
+    void listen<LanStatus>("vybr:lan-status", (event) => {
+      if (active && event.payload) {
+        setLanStatus(event.payload);
+      }
+    }).then((fn) => {
+      if (active) {
+        unlisten = fn;
+      } else {
+        fn();
+      }
+    });
+
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  const handleStartLanHost = useCallback(() => {
+    if (!isTauriRuntime()) return;
+    void invoke("start_lan_server").catch(() => {});
+  }, []);
+
+  const handleStopLanHost = useCallback(() => {
+    if (!isTauriRuntime()) return;
+    void invoke("stop_lan_server").catch(() => {});
+  }, []);
+
+  const handleToggleHostRender = useCallback((next: boolean) => {
+    if (!isTauriRuntime()) return;
+    void invoke("set_host_render_enabled", { enabled: next }).catch(() => {});
+  }, []);
+
+  const handleMinimizeToTray = useCallback(() => {
+    if (!isTauriRuntime()) return;
+    void invoke("hide_to_tray").catch(() => {});
+  }, []);
+
+  if (isTauriRuntime() && lanStatus.running && !lanStatus.hostRenderEnabled) {
+    return (
+      <HostStatusCard
+        url={lanStatus.url}
+        connectedClients={lanStatus.connectedClients}
+        hostRenderEnabled={lanStatus.hostRenderEnabled}
+        onToggleHostRender={handleToggleHostRender}
+        onMinimizeToTray={handleMinimizeToTray}
+        onStopServer={handleStopLanHost}
+      />
+    );
+  }
+
+  return (
+    <VybrStageApp
+      lanRunning={lanStatus.running}
+      lanUrl={lanStatus.url}
+      onStartLanHost={isTauriRuntime() ? handleStartLanHost : undefined}
+      onStopLanHost={isTauriRuntime() ? handleStopLanHost : undefined}
+    />
   );
 }
 

@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import {
+  fetchInitialSnapshot,
+  sendTransportCommand,
+  subscribeConnection,
+  subscribePlayback,
+} from "./transport";
 import type {
   ConnectionStatus,
   PlaybackState,
@@ -23,11 +27,6 @@ const INITIAL_STATE: PlaybackState = {
   connectionStatus: "disconnected",
 };
 
-interface SyncSnapshot {
-  connectionStatus: ConnectionStatus;
-  playback: WsPlaybackPayload | null;
-}
-
 // 3-tier monotonic drift correction thresholds (seconds)
 const DRIFT_DEADBAND_SEC = 0.012; // < 12ms: ignore Chromium audio-buffer jitter
 const DRIFT_HARD_SNAP_SEC = 0.12; // > 120ms: hard-snap immediately
@@ -48,10 +47,6 @@ let lastDriftMs = 0;
 let snapshotState: PlaybackState = { ...INITIAL_STATE };
 const listeners = new Set<() => void>();
 let initPromise: Promise<void> | null = null;
-
-function isTauriRuntime(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
 
 function advanceSlew(now: number): void {
   if (!playing || !hasAnchor || slewRemainingSec === 0) {
@@ -243,24 +238,20 @@ function ensureInitialized(): Promise<void> {
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
-    if (!isTauriRuntime()) {
-      return;
-    }
-
     try {
-      await listen<string>("vybr:connection", (event) => {
-        if (isValidConnectionStatus(event.payload)) {
-          applyConnectionStatus(event.payload);
+      await subscribeConnection((status) => {
+        if (isValidConnectionStatus(status)) {
+          applyConnectionStatus(status);
         }
       });
 
-      await listen<WsPlaybackPayload>("vybr:playback", (event) => {
-        if (event.payload && typeof event.payload === "object") {
-          applyPlaybackPayload(event.payload);
+      await subscribePlayback((payload) => {
+        if (payload && typeof payload === "object") {
+          applyPlaybackPayload(payload);
         }
       });
 
-      const snapshot = await invoke<SyncSnapshot>("get_sync_snapshot");
+      const snapshot = await fetchInitialSnapshot();
       if (snapshot && isValidConnectionStatus(snapshot.connectionStatus)) {
         if (snapshot.connectionStatus === "active" && snapshot.playback) {
           applyPlaybackPayload(snapshot.playback);
@@ -317,8 +308,5 @@ export function usePlaybackSync(): PlaybackState {
 }
 
 export async function sendPlaybackCommand(cmd: WsCommand): Promise<void> {
-  if (!isTauriRuntime()) {
-    return;
-  }
-  await invoke("send_ws_command", { cmd });
+  await sendTransportCommand(cmd);
 }

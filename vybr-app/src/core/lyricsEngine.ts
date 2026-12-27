@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { fetchLyricsApi } from "./transport";
 import type { LyricLine, LyricWord, LyricsData } from "../types/vybr";
 import {
   containsDevanagari,
@@ -151,10 +151,6 @@ const SOFT_VERSION_FLAGS = [
   "unplugged",
   "lofi",
 ] as const;
-
-function isTauriRuntime(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
 
 function parseTimestamp(minStr: string, secStr: string, fracStr?: string): number {
   const minutes = Number(minStr);
@@ -1535,11 +1531,8 @@ function parseLyricsPlusPayload(
 async function fetchLyricsApiJson(
   url: string,
 ): Promise<{ ok: true; data: unknown | null } | { ok: false }> {
-  if (!isTauriRuntime()) {
-    return { ok: false };
-  }
   try {
-    const body = await invoke<string | null>("fetch_lyrics_api", { url });
+    const body = await fetchLyricsApi(url);
     if (body === null) {
       return { ok: true, data: null };
     }

@@ -21,6 +21,7 @@ export interface StudioDockProps {
   viewMode: StudioViewMode;
   isModalOpen: boolean;
   isStylesOpen?: boolean;
+  touchWakeSignal?: number;
   onSelectStyle: (styleId: StyleId) => void;
   onOpenStyles: () => void;
   onUpdateSettings: (updater: (prev: VybrSettings) => VybrSettings) => void;
@@ -42,6 +43,7 @@ export const StudioDock = memo(function StudioDock({
   viewMode,
   isModalOpen,
   isStylesOpen = false,
+  touchWakeSignal = 0,
   onSelectStyle,
   onOpenStyles,
   onUpdateSettings,
@@ -61,6 +63,7 @@ export const StudioDock = memo(function StudioDock({
   const isInBottomZoneRef = useRef(false);
   const isModalOpenRef = useRef(isModalOpen);
   const pinnedRef = useRef(settings.dockPinned);
+  const lastTouchWakeRef = useRef(touchWakeSignal);
   const lastActiveBorderModeRef = useRef<Exclude<AmbientBorderMode, "off">>(
     settings.borderMode === "off" ? "comet" : settings.borderMode,
   );
@@ -121,9 +124,12 @@ export const StudioDock = memo(function StudioDock({
     }
   }, [settings.dockPinned, isModalOpen, clearHideTimer, scheduleHide]);
 
-  // Bottom 72px proximity wake + 3.5s idle auto-hide
+  // Bottom 72px mouse proximity wake + 3.5s idle auto-hide.
+  // Strictly filters to pointerType === "mouse" so touch taps on phones/iPads
+  // never synthesize a stuck hover/bottom-zone lock that prevents auto-hiding.
   useEffect(() => {
-    const handleMouseMove = (event: MouseEvent) => {
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
       const distFromBottom = window.innerHeight - event.clientY;
       if (distFromBottom <= 72) {
         isInBottomZoneRef.current = true;
@@ -139,19 +145,30 @@ export const StudioDock = memo(function StudioDock({
 
     const handleLeave = () => {
       isInBottomZoneRef.current = false;
+      isHoveringRef.current = false;
       scheduleHide();
     };
 
-    window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
     document.addEventListener("mouseleave", handleLeave);
     scheduleHide();
 
     return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("pointermove", handlePointerMove);
       document.removeEventListener("mouseleave", handleLeave);
       clearHideTimer();
     };
   }, [clearHideTimer, scheduleHide]);
+
+  // Tap-to-wake support on touch devices: always re-arms the 3.5s auto-hide timer.
+  useEffect(() => {
+    if (touchWakeSignal === lastTouchWakeRef.current) return;
+    lastTouchWakeRef.current = touchWakeSignal;
+    isHoveringRef.current = false;
+    isInBottomZoneRef.current = false;
+    setIsVisible(true);
+    scheduleHide();
+  }, [touchWakeSignal, scheduleHide]);
 
   useEffect(() => {
     return () => {
@@ -220,13 +237,17 @@ export const StudioDock = memo(function StudioDock({
         data-hud="true"
         aria-label="Show studio dock"
         className={`sd-indicator ${shown ? "is-hidden" : "is-visible"}`}
-        onMouseEnter={() => {
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "mouse") return;
           clearHideTimer();
           setIsVisible(true);
         }}
         onClick={(e) => {
           e.currentTarget.blur();
+          isHoveringRef.current = false;
+          isInBottomZoneRef.current = false;
           setIsVisible(true);
+          scheduleHide();
         }}
       />
 
@@ -238,14 +259,25 @@ export const StudioDock = memo(function StudioDock({
           isEco ? "is-eco" : ""
         }`}
         style={dockStyle}
-        onMouseEnter={() => {
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "mouse") return;
           isHoveringRef.current = true;
           clearHideTimer();
           setIsVisible(true);
         }}
-        onMouseLeave={() => {
+        onPointerLeave={(e) => {
+          if (e.pointerType !== "mouse") return;
           isHoveringRef.current = false;
           scheduleHide();
+        }}
+        onPointerDown={(e) => {
+          if (e.pointerType !== "mouse") {
+            isHoveringRef.current = false;
+            isInBottomZoneRef.current = false;
+            clearHideTimer();
+            setIsVisible(true);
+            scheduleHide();
+          }
         }}
       >
         {/* Left: Strictly Pinned Styles + All */}

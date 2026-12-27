@@ -49,6 +49,10 @@ export interface SettingsPanelProps {
   onToggleFullscreen: () => void;
   onToggleAlwaysOnTop: (next: boolean) => void;
   onClose: () => void;
+  lanRunning?: boolean;
+  lanUrl?: string;
+  onStartLanHost?: () => void;
+  onStopLanHost?: () => void;
 }
 
 const NEON_PRESETS: ReadonlyArray<{
@@ -608,6 +612,10 @@ export function SettingsPanel({
   onToggleFullscreen,
   onToggleAlwaysOnTop,
   onClose,
+  lanRunning = false,
+  lanUrl = "",
+  onStartLanHost,
+  onStopLanHost,
 }: SettingsPanelProps) {
   const panelRef = useRef<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -1241,6 +1249,42 @@ export function SettingsPanel({
               onChange={() => onToggleFullscreen()}
             />
           </div>
+
+          {onStartLanHost && onStopLanHost && (
+            <div className="lg-row" style={{ gap: "10px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                <span className="lg-label">LAN Remote Host</span>
+                {lanRunning && lanUrl && (
+                  <span
+                    className="lg-readout"
+                    style={{
+                      fontSize: "10px",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {lanUrl}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className={`lg-pill-btn ${lanRunning ? "is-active" : ""}`}
+                style={
+                  lanRunning
+                    ? {
+                        borderColor: "rgba(239, 68, 68, 0.45)",
+                        color: "#fca5a5",
+                      }
+                    : undefined
+                }
+                onClick={lanRunning ? onStopLanHost : onStartLanHost}
+              >
+                {lanRunning ? "Stop LAN Host" : "Start LAN Host"}
+              </button>
+            </div>
+          )}
         </section>
       </div>
 

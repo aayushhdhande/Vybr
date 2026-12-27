@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { LyricsMatchInfo } from "../core/lyricsEngine";
 import { STYLE_OPTIONS } from "../core/settingsStore";
+import { isTauriRuntime } from "../core/transport";
 import type {
   AccentPalette,
   PlaybackState,
@@ -819,17 +820,19 @@ export const DynamicIsland = memo(function DynamicIsland({
           pointerEvents: isExpanded ? "auto" : "none",
         }}
       >
-        <button
-          type="button"
-          className="di-win-btn"
-          aria-label="Minimize window"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onMinimize();
-          }}
-        >
-          <MinimizeIcon />
-        </button>
+        {isTauriRuntime() && (
+          <button
+            type="button"
+            className="di-win-btn"
+            aria-label="Minimize window"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onMinimize();
+            }}
+          >
+            <MinimizeIcon />
+          </button>
+        )}
         <button
           type="button"
           className="di-win-btn"
@@ -841,17 +844,19 @@ export const DynamicIsland = memo(function DynamicIsland({
         >
           {isFullscreen ? <ExitFullscreenIcon /> : <FullscreenIcon />}
         </button>
-        <button
-          type="button"
-          className="di-win-btn"
-          aria-label="Close window"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onClose();
-          }}
-        >
-          <CloseIcon />
-        </button>
+        {isTauriRuntime() && (
+          <button
+            type="button"
+            className="di-win-btn"
+            aria-label="Close window"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onClose();
+            }}
+          >
+            <CloseIcon />
+          </button>
+        )}
       </div>
     </>
   );

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { fetchArtworkDataUrl } from "./transport";
 import type { AccentPalette } from "../types/vybr";
 
 export const FALLBACK_PALETTE: AccentPalette = {
@@ -30,10 +30,6 @@ function setPaletteCached(key: string, value: AccentPalette): void {
     }
   }
   paletteCache.set(key, value);
-}
-
-function isTauriRuntime(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
@@ -241,14 +237,8 @@ export async function extractAlbumPalette(
     return cached;
   }
 
-  if (!isTauriRuntime()) {
-    return FALLBACK_PALETTE;
-  }
-
   try {
-    const dataUrl = await invoke<string>("fetch_artwork_data_url", {
-      url: artworkUrl,
-    });
+    const dataUrl = await fetchArtworkDataUrl(artworkUrl);
     const img = await loadImageFromDataUrl(dataUrl);
 
     const canvas = document.createElement("canvas");

@@ -221,3 +221,43 @@ export function resolveStyleFont(
   }
   return getResolvedFontEntry(styleId, selectedFontId).stack;
 }
+
+let fontsPreloadStarted = false;
+
+/**
+ * Eagerly trigger browser download of bundled @fontsource weights once on startup
+ * (essential for Canvas/WebGL styles like Fisheye & Constellations on LAN browsers
+ * where no DOM element requests the font face before the style activates).
+ */
+export function preloadBundledFonts(): void {
+  if (fontsPreloadStarted || typeof document === "undefined" || !document.fonts?.load) {
+    return;
+  }
+  fontsPreloadStarted = true;
+  const specs = [
+    '400 16px "Inter"',
+    '600 16px "Inter"',
+    '700 16px "Inter"',
+    '800 16px "Inter"',
+    '700 16px "Plus Jakarta Sans"',
+    '800 16px "Plus Jakarta Sans"',
+    '500 16px "Newsreader"',
+    '700 16px "Newsreader"',
+    '700 16px "Archivo"',
+    '800 16px "Archivo"',
+    '600 16px "Outfit"',
+    '700 16px "Outfit"',
+    '800 16px "Outfit"',
+    '700 16px "Jost"',
+    '800 16px "Jost"',
+    '700 16px "Bodoni Moda"',
+    '500 16px "JetBrains Mono"',
+    '700 16px "JetBrains Mono"',
+    '700 16px "Bricolage Grotesque"',
+    '800 16px "Bricolage Grotesque"',
+    '700 16px "Syne"',
+  ];
+  for (const spec of specs) {
+    void document.fonts.load(spec).catch(() => {});
+  }
+}

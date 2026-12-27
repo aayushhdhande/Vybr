@@ -62,18 +62,20 @@ fn is_retryable_status(status: StatusCode) -> bool {
     )
 }
 
-#[tauri::command]
-pub async fn fetch_lyrics_api(url: String) -> Result<Option<String>, String> {
-    if !ALLOWED_LYRICS_PREFIXES
+pub fn is_allowed_lyrics_url(url: &str) -> bool {
+    ALLOWED_LYRICS_PREFIXES
         .iter()
         .any(|prefix| url.starts_with(prefix))
-    {
+}
+
+pub async fn fetch_lyrics_api_inner(url: &str) -> Result<Option<String>, String> {
+    if !is_allowed_lyrics_url(url) {
         return Err("Disallowed lyrics host".to_string());
     }
 
     for attempt in 0..2 {
         let response = client()
-            .get(&url)
+            .get(url)
             .timeout(Duration::from_millis(4500))
             .send()
             .await
@@ -101,13 +103,33 @@ pub async fn fetch_lyrics_api(url: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-pub async fn fetch_artwork_data_url(url: String) -> Result<String, String> {
+pub async fn fetch_lyrics_api(url: String) -> Result<Option<String>, String> {
+    fetch_lyrics_api_inner(&url).await
+}
+
+const ALLOWED_ARTWORK_PREFIXES: &[&str] = &[
+    "https://lh3.googleusercontent.com/",
+    "https://lh4.googleusercontent.com/",
+    "https://lh5.googleusercontent.com/",
+    "https://lh6.googleusercontent.com/",
+    "https://i.ytimg.com/",
+    "https://yt3.ggpht.com/",
+    "https://yt3.googleusercontent.com/",
+];
+
+pub fn is_allowed_artwork_url(url: &str) -> bool {
+    ALLOWED_ARTWORK_PREFIXES
+        .iter()
+        .any(|prefix| url.starts_with(prefix))
+}
+
+pub async fn fetch_artwork_data_url_inner(url: &str) -> Result<String, String> {
     if !url.starts_with("https://") {
         return Err("Artwork URL rejected: must start with https://".to_string());
     }
 
     let response = client()
-        .get(&url)
+        .get(url)
         .send()
         .await
         .map_err(|err| format!("Artwork request failed: {err}"))?;
@@ -141,4 +163,9 @@ pub async fn fetch_artwork_data_url(url: String) -> Result<String, String> {
 
     let encoded = STANDARD.encode(&bytes);
     Ok(format!("data:{content_type};base64,{encoded}"))
+}
+
+#[tauri::command]
+pub async fn fetch_artwork_data_url(url: String) -> Result<String, String> {
+    fetch_artwork_data_url_inner(&url).await
 }
