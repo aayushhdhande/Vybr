@@ -1,0 +1,211 @@
+/* Verci-parity luxury cinema rack-focus aesthetic */
+.vybr-silk-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: calc(var(--safe-top, 0px) + 72px)
+    calc(var(--safe-right, 0px) + 48px)
+    calc(var(--safe-bottom, 0px) + 56px)
+    calc(var(--safe-left, 0px) + 48px);
+}
+
+/* Slow-drifting liquid-silk ambient veil */
+.vybr-silk-veil {
+  position: absolute;
+  inset: -22%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 46% 36% at 35% 42%, var(--silk-veil), transparent 72%),
+    radial-gradient(ellipse 42% 38% at 68% 58%, var(--silk-veil-2), transparent 74%);
+  animation: vybrSilkVeilDrift 11s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* Single GPU-composited radial spotlight orb gliding behind the active word */
+.vybr-silk-spotlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 340px;
+  height: 220px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    var(--silk-active) 0%,
+    rgba(255, 255, 255, 0) 70%
+  );
+  opacity: 0;
+  transform: translate3d(50vw, 50vh, 0) translate(-50%, -50%);
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease;
+  will-change: transform, opacity;
+}
+
+.vybr-silk-stack {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: min(860px, 84vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 52px 24px;
+}
+
+/* Cinema bokeh exit for the previous line */
+.vybr-silk-prev {
+  font-size: clamp(22px, calc(min(3vw, 4.2vh) * var(--vybr-text-scale, 1)), 42px);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.015em;
+  color: rgba(255, 255, 255, 0.72);
+  padding: 18px 24px;
+  max-width: 92%;
+  filter: blur(3.5px);
+  opacity: 0.16;
+  transform: translate3d(0, -44px, 0) scale(0.92);
+  animation: vybrSilkPrevBokeh 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  pointer-events: none;
+}
+
+.vybr-silk-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2em 0.3em;
+  padding: 24px 20px;
+  font-size: clamp(32px, calc(min(4.8vw, 7vh) * var(--vybr-text-scale, 1)), 72px);
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0.015em;
+}
+
+/* 3 silky optical states anchored cleanly in place */
+.vybr-silk-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18em;
+  padding: 4px 2px;
+  transition:
+    filter 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 340ms ease,
+    text-shadow 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: filter, opacity, transform;
+}
+
+.vybr-silk-word.is-upcoming {
+  filter: blur(2.2px);
+  opacity: 0.16;
+  transform: translate3d(0, 2px, 0) scale(0.98);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.vybr-silk-word.is-sung {
+  filter: blur(0px);
+  opacity: 0.78;
+  transform: translate3d(0, 0, 0) scale(1);
+  color: var(--silk-secondary);
+  text-shadow: none;
+}
+
+.vybr-silk-word.is-active {
+  filter: blur(0px);
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1.03);
+  color: var(--silk-active);
+  text-shadow:
+    0 0 10px var(--silk-halo-tight),
+    0 0 28px var(--silk-halo-wide);
+}
+
+.vybr-silk-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78em;
+  line-height: 1;
+}
+
+.vybr-silk-stage.is-paused .vybr-silk-veil {
+  animation-play-state: paused;
+}
+
+.vybr-silk-stage.is-reduced .vybr-silk-veil,
+.vybr-silk-stage.is-reduced .vybr-silk-spotlight {
+  display: none;
+}
+
+.vybr-silk-stage.is-reduced .vybr-silk-prev,
+.vybr-silk-stage.is-reduced .vybr-silk-word {
+  animation: none;
+  filter: none;
+  text-shadow: none;
+}
+
+@keyframes vybrSilkVeilDrift {
+  from {
+    transform: translate3d(-4%, -3%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(4%, 3%, 0) scale(1.08);
+  }
+}
+
+@keyframes vybrSilkPrevBokeh {
+  from {
+    filter: blur(0px);
+    opacity: 0.74;
+    transform: translate3d(0, 8px, 0) scale(1);
+  }
+  to {
+    filter: blur(3.5px);
+    opacity: 0.16;
+    transform: translate3d(0, -44px, 0) scale(0.92);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vybr-silk-veil,
+  .vybr-silk-spotlight {
+    display: none;
+  }
+  .vybr-silk-prev,
+  .vybr-silk-word {
+    animation: none;
+    filter: none;
+    text-shadow: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .vybr-silk-stage {
+    padding: calc(var(--safe-top, 0px) + 64px)
+      calc(var(--safe-right, 0px) + 20px)
+      calc(var(--safe-bottom, 0px) + 40px)
+      calc(var(--safe-left, 0px) + 20px);
+  }
+  .vybr-silk-line {
+    font-size: clamp(24px, min(calc(7vw * var(--vybr-text-scale, 1)), 8.2vw), 40px);
+  }
+  .vybr-silk-prev {
+    font-size: clamp(18px, min(calc(4.6vw * var(--vybr-text-scale, 1)), 5.8vw), 26px);
+  }
+}
+
+@media (max-height: 500px) {
+  .vybr-silk-line {
+    font-size: clamp(22px, min(calc(7.6dvh * var(--vybr-text-scale, 1)), 9dvh), 38px);
+  }
+}

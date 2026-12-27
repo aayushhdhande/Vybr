@@ -1,0 +1,147 @@
+.vybr-web-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: calc(var(--safe-top, 0px) + 64px)
+    calc(var(--safe-right, 0px) + 24px)
+    calc(var(--safe-bottom, 0px) + 36px)
+    calc(var(--safe-left, 0px) + 24px);
+}
+
+.vybr-web-ghost {
+  position: absolute;
+  width: min(980px, 86vw);
+  height: min(680px, 76vh);
+  pointer-events: none;
+  opacity: 0;
+  animation: vybrWebGhostFade 850ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vybr-web-viewport {
+  position: relative;
+  width: min(980px, 86vw);
+  height: min(680px, 76vh);
+  animation: vybrWebEnter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vybr-web-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.vybr-web-strand {
+  transition:
+    stroke-dashoffset 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    stroke-opacity 200ms ease,
+    stroke 180ms ease;
+}
+
+.vybr-web-node {
+  transition:
+    r 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    fill 200ms ease;
+}
+
+.vybr-web-node.is-active {
+  filter: drop-shadow(0 0 8px var(--web-glow));
+}
+
+.vybr-web-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vybr-web-label {
+  position: absolute;
+  white-space: nowrap;
+  font-size: clamp(16px, calc(min(2.3vw, 3.2vh) * var(--vybr-text-scale, 1)), 30px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  transition:
+    opacity 200ms ease,
+    color 180ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    text-shadow 200ms ease;
+}
+
+.vybr-web-label.is-upcoming {
+  opacity: 0.24;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.vybr-web-label.is-sung {
+  opacity: 0.68;
+  color: var(--web-secondary);
+}
+
+.vybr-web-label.is-active {
+  opacity: 1;
+  color: var(--web-active);
+  text-shadow: 0 0 20px var(--web-glow);
+  z-index: 2;
+}
+
+@keyframes vybrWebEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes vybrWebGhostFade {
+  from {
+    opacity: 0.1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.07);
+  }
+}
+
+.vybr-web-stage.is-reduced .vybr-web-viewport,
+.vybr-web-stage.is-reduced .vybr-web-ghost {
+  animation: none;
+}
+
+.vybr-web-stage.is-reduced .vybr-web-node.is-active,
+.vybr-web-stage.is-reduced .vybr-web-label.is-active {
+  filter: none;
+  text-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vybr-web-viewport,
+  .vybr-web-ghost {
+    animation: none;
+  }
+  .vybr-web-node.is-active,
+  .vybr-web-label.is-active {
+    filter: none;
+    text-shadow: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .vybr-web-viewport,
+  .vybr-web-ghost {
+    width: 94vw;
+    height: 66vh;
+  }
+  .vybr-web-label {
+    font-size: clamp(13px, min(calc(3.8vw * var(--vybr-text-scale, 1)), 4.6vw), 20px);
+  }
+}
