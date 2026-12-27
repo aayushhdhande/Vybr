@@ -1,45 +1,79 @@
 import {
   DEFAULT_SETTINGS,
   type AccentPalette,
+  type AmbientBorderMode,
+  type ArtworkStyleId,
   type BorderMode,
-  type ParticleSubMode,
+  type BorderReactivity,
+  type MicrodotsSubMode,
+  type StyleFamily,
   type StyleId,
   type VybrSettings,
 } from "../types/vybr";
+import { FONT_REGISTRY, normalizeFontId } from "../styles/fontRegistry";
 
 const STORAGE_KEY = "vybr:settings:v1";
 const TRACK_OFFSETS_KEY = "vybr:track-offsets:v1";
 const TRACK_CANDIDATES_KEY = "vybr:track-candidates:v1";
 const MAX_TRACK_ENTRIES = 250;
 
-export const STYLE_OPTIONS: ReadonlyArray<{ id: StyleId; label: string }> = [
-  { id: "kinetic-stack", label: "Kinetic Stack" },
-  { id: "constellations", label: "Constellations" },
-  { id: "cutout", label: "Cutout" },
-  { id: "messages", label: "Messages" },
-  { id: "wall", label: "Wall" },
-  { id: "particle-morph", label: "Particle Morph" },
+export interface StyleOption {
+  id: StyleId;
+  label: string;
+  family: StyleFamily;
+  tagline: string;
+}
+
+export const STYLE_OPTIONS: ReadonlyArray<StyleOption> = [
+  { id: "kinetic-stack", label: "Kinetic Stack", family: "Kinetic Type", tagline: "Rolling vertical word stack" },
+  { id: "slot-machine", label: "Slot Machine", family: "Kinetic Type", tagline: "3-word mechanical reels" },
+  { id: "fisheye", label: "Fisheye Visual", family: "Kinetic Type", tagline: "Convex optical lens stack" },
+  { id: "ship", label: "Ship", family: "Kinetic Type", tagline: "3D drifting floating wall" },
+  { id: "silk", label: "Silk", family: "Kinetic Type", tagline: "Soft rack-focus lens reveal" },
+  { id: "codestyle", label: "Codestyle Visual", family: "Motion Scenes", tagline: "Live terminal typewriter" },
+  { id: "branches", label: "Branches", family: "Motion Scenes", tagline: "Glowing organic path nodes" },
+  { id: "constellations", label: "Constellations", family: "Motion Scenes", tagline: "Star-chart word clusters" },
+  { id: "web", label: "Web", family: "Motion Scenes", tagline: "Spider's web spun word by word" },
+  { id: "messages", label: "Messages", family: "Native Design", tagline: "Chat thread bubbles" },
+  { id: "native-map", label: "Native Design Map", family: "Native Design", tagline: "Walk across San Francisco" },
+  { id: "native-money", label: "Native Design Money", family: "Native Design", tagline: "Song as a run of payments" },
+  { id: "native-notifications", label: "Native Design Notifications", family: "Native Design", tagline: "Lock-screen banners & widgets" },
+  { id: "cutout", label: "Cutout", family: "Showcase", tagline: "Zine collage tiles" },
+  { id: "wall", label: "Wall", family: "Showcase", tagline: "Edge-to-edge editorial flow" },
 ];
 
-export const FONT_OPTIONS: ReadonlyArray<{ label: string; value: string }> = [
-  { label: "Geometric Sans", value: DEFAULT_SETTINGS.fontFamily },
-  {
-    label: "Modern Display",
-    value: "'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif",
-  },
-  {
-    label: "Editorial Serif",
-    value: "Georgia, 'Times New Roman', serif",
-  },
-  {
-    label: "Monospace",
-    value: "'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, monospace",
-  },
+export const ARTWORK_STYLE_OPTIONS: ReadonlyArray<{
+  id: ArtworkStyleId;
+  label: string;
+  tagline: string;
+}> = [
+  { id: "original", label: "Original", tagline: "Crisp native cover" },
+  { id: "stitch", label: "Stitch", tagline: "Cross-stitch on black cloth" },
+  { id: "microdots", label: "Microdots", tagline: "Beat-reactive dot field" },
 ];
+
+export const FONT_OPTIONS: ReadonlyArray<{
+  id: string;
+  label: string;
+  value: string;
+  stack: string;
+  shortName: string;
+  hint: string;
+}> = FONT_REGISTRY.map((f) => ({
+  id: f.id,
+  label: f.label,
+  value: f.id,
+  stack: f.stack,
+  shortName: f.shortName,
+  hint: f.hint,
+}));
 
 const VALID_STYLES = new Set<StyleId>(STYLE_OPTIONS.map((s) => s.id));
+const VALID_ARTWORK_STYLES = new Set<ArtworkStyleId>(["original", "stitch", "microdots"]);
+const VALID_MICRODOTS_MODES = new Set<MicrodotsSubMode>(["bloom", "nodes"]);
 const VALID_BORDER_MODES = new Set<BorderMode>(["revolving", "pulse", "static"]);
-const VALID_PARTICLE_MODES = new Set<ParticleSubMode>(["record", "rose"]);
+const VALID_AMBIENT_BORDER_MODES = new Set<AmbientBorderMode>(["comet", "dual", "off"]);
+const VALID_BORDER_REACTIVITIES = new Set<BorderReactivity>(["cadence", "calm"]);
 
 export function roundOffset(val: number, min = -2.0, max = 2.0): number {
   if (!Number.isFinite(val)) return 0;
@@ -106,9 +140,23 @@ export function loadSettings(): VybrSettings {
       activeStyle: VALID_STYLES.has(parsed.activeStyle as StyleId)
         ? (parsed.activeStyle as StyleId)
         : DEFAULT_SETTINGS.activeStyle,
-      particleSubMode: VALID_PARTICLE_MODES.has(parsed.particleSubMode as ParticleSubMode)
-        ? (parsed.particleSubMode as ParticleSubMode)
-        : DEFAULT_SETTINGS.particleSubMode,
+      randomStyle:
+        typeof parsed.randomStyle === "boolean"
+          ? parsed.randomStyle
+          : DEFAULT_SETTINGS.randomStyle,
+      pinnedStyles: Array.isArray(parsed.pinnedStyles)
+        ? parsed.pinnedStyles.filter((s): s is StyleId =>
+            VALID_STYLES.has(s as StyleId),
+          )
+        : [...DEFAULT_SETTINGS.pinnedStyles],
+      artworkStyle: VALID_ARTWORK_STYLES.has(parsed.artworkStyle as ArtworkStyleId)
+        ? (parsed.artworkStyle as ArtworkStyleId)
+        : DEFAULT_SETTINGS.artworkStyle,
+      microdotsMode: VALID_MICRODOTS_MODES.has(
+        parsed.microdotsMode as MicrodotsSubMode,
+      )
+        ? (parsed.microdotsMode as MicrodotsSubMode)
+        : DEFAULT_SETTINGS.microdotsMode,
       colorMode:
         parsed.colorMode === "custom" || parsed.colorMode === "album"
           ? parsed.colorMode
@@ -123,7 +171,7 @@ export function loadSettings(): VybrSettings {
           : DEFAULT_SETTINGS.customSecondary,
       fontFamily:
         typeof parsed.fontFamily === "string" && parsed.fontFamily.trim()
-          ? parsed.fontFamily
+          ? normalizeFontId(parsed.fontFamily)
           : DEFAULT_SETTINGS.fontFamily,
       textScale: clampNum(parsed.textScale, 0.7, 1.5, DEFAULT_SETTINGS.textScale),
       syncOffsetSec: roundOffset(
@@ -145,6 +193,34 @@ export function loadSettings(): VybrSettings {
         typeof parsed.demoMode === "boolean"
           ? parsed.demoMode
           : DEFAULT_SETTINGS.demoMode,
+      borderMode: VALID_AMBIENT_BORDER_MODES.has(
+        parsed.borderMode as AmbientBorderMode,
+      )
+        ? (parsed.borderMode as AmbientBorderMode)
+        : DEFAULT_SETTINGS.borderMode,
+      borderGlow: clampNum(
+        parsed.borderGlow,
+        0.2,
+        1.8,
+        DEFAULT_SETTINGS.borderGlow,
+      ),
+      borderThickness: clampNum(
+        parsed.borderThickness,
+        0.5,
+        2.0,
+        DEFAULT_SETTINGS.borderThickness,
+      ),
+      borderReactivity: VALID_BORDER_REACTIVITIES.has(
+        parsed.borderReactivity as BorderReactivity,
+      )
+        ? (parsed.borderReactivity as BorderReactivity)
+        : DEFAULT_SETTINGS.borderReactivity,
+      borderBeatStrength: clampNum(
+        parsed.borderBeatStrength,
+        0.0,
+        2.0,
+        DEFAULT_SETTINGS.borderBeatStrength,
+      ),
       border: {
         ...DEFAULT_SETTINGS.border,
         ...savedBorder,
@@ -245,14 +321,14 @@ export function getTrackOffset(videoId: string | null): number {
   const map = readTrackMap<number>(TRACK_OFFSETS_KEY);
   const val = map[videoId];
   return typeof val === "number" && Number.isFinite(val)
-    ? roundOffset(val, -5.0, 5.0)
+    ? roundOffset(val, -25.0, 25.0)
     : 0;
 }
 
 export function setTrackOffset(videoId: string, offsetSec: number): void {
   if (!videoId) return;
   const map = readTrackMap<number>(TRACK_OFFSETS_KEY);
-  const rounded = roundOffset(offsetSec, -5.0, 5.0);
+  const rounded = roundOffset(offsetSec, -25.0, 25.0);
   delete map[videoId];
   if (rounded !== 0) {
     map[videoId] = rounded;

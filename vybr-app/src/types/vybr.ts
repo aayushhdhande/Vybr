@@ -15,6 +15,8 @@ export interface WsPlaybackPayload {
   playbackRate: number;
   /** Timestamp when the payload was sent (epoch ms). */
   sentAt: number;
+  /** Optional passive YouTube caption onset in seconds. */
+  firstVocalSec?: number | null;
 }
 
 export interface PlaybackState extends WsPlaybackPayload {
@@ -63,11 +65,30 @@ export type StyleId =
   | "cutout"
   | "messages"
   | "wall"
-  | "particle-morph";
+  | "codestyle"
+  | "branches"
+  | "slot-machine"
+  | "fisheye"
+  | "ship"
+  | "silk"
+  | "web"
+  | "native-map"
+  | "native-money"
+  | "native-notifications";
 
-export type ParticleSubMode = "record" | "rose";
+export type StyleFamily =
+  | "Kinetic Type"
+  | "Motion Scenes"
+  | "Native Design"
+  | "Showcase";
+
+export type ArtworkStyleId = "original" | "stitch" | "microdots";
+
+export type MicrodotsSubMode = "bloom" | "nodes";
 
 export type BorderMode = "revolving" | "pulse" | "static";
+export type AmbientBorderMode = "comet" | "dual" | "off";
+export type BorderReactivity = "cadence" | "calm";
 
 export interface BorderSettings {
   enabled: boolean;
@@ -85,7 +106,10 @@ export interface BorderSettings {
 
 export interface VybrSettings {
   activeStyle: StyleId;
-  particleSubMode: ParticleSubMode;
+  randomStyle: boolean;
+  pinnedStyles: StyleId[];
+  artworkStyle: ArtworkStyleId;
+  microdotsMode: MicrodotsSubMode;
   colorMode: "album" | "custom";
   customPrimary: string;
   customSecondary: string;
@@ -97,6 +121,11 @@ export interface VybrSettings {
   alwaysOnTop: boolean;
   demoMode: boolean;
   border: BorderSettings;
+  borderMode: AmbientBorderMode;
+  borderGlow: number;
+  borderThickness: number;
+  borderReactivity: BorderReactivity;
+  borderBeatStrength: number;
 }
 
 /** Exact contract all 6 style renderers receive. */
@@ -123,11 +152,14 @@ export type WsCommand =
 
 export const DEFAULT_SETTINGS: VybrSettings = {
   activeStyle: "kinetic-stack",
-  particleSubMode: "record",
+  randomStyle: true,
+  pinnedStyles: ["kinetic-stack", "constellations", "codestyle", "messages"],
+  artworkStyle: "original",
+  microdotsMode: "bloom",
   colorMode: "album",
   customPrimary: "#ff2a3c",
   customSecondary: "#ff7a85",
-  fontFamily: "Inter, system-ui, sans-serif",
+  fontFamily: "auto",
   textScale: 1.0,
   syncOffsetSec: 0.0,
   autoHideDelaySec: 3.0,
@@ -142,4 +174,9 @@ export const DEFAULT_SETTINGS: VybrSettings = {
     brightness: 0.9,
     beatReactive: true,
   },
+  borderMode: "comet",
+  borderGlow: 1.0,
+  borderThickness: 1.0,
+  borderReactivity: "cadence",
+  borderBeatStrength: 1.0,
 };

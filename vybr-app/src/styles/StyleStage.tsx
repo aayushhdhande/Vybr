@@ -1,21 +1,39 @@
 import { type FC } from "react";
 import { STYLE_OPTIONS } from "../core/settingsStore";
 import type { RendererProps } from "../types/vybr";
+import { resolveStyleFont } from "./fontRegistry";
+import { BranchesStyle } from "./BranchesStyle";
+import { CodestyleVisual } from "./CodestyleVisual";
 import { Constellations3D } from "./Constellations3D";
 import { CutoutStack } from "./CutoutStack";
 import { EditorialWall } from "./EditorialWall";
+import { FisheyeVisual } from "./FisheyeVisual";
 import { KineticStack } from "./KineticStack";
 import { MessagesChat } from "./MessagesChat";
-import { ParticleMorph } from "./ParticleMorph";
+import { NativeDesignMap } from "./NativeDesignMap";
+import { NativeDesignMoney } from "./NativeDesignMoney";
+import { NativeDesignNotifications } from "./NativeDesignNotifications";
+import { ShipStyle } from "./ShipStyle";
+import { SilkStyle } from "./SilkStyle";
+import { SlotMachine } from "./SlotMachine";
+import { WebStyle } from "./WebStyle";
 
 export interface StyleStageProps extends RendererProps {
   lyricsStatusLabel?: string;
   isWaitingForTrack?: boolean;
+  trackTitle?: string;
+  trackArtist?: string;
+  trackDuration?: number;
+  trackArtworkUrl?: string | null;
 }
 
 export const StyleStage: FC<StyleStageProps> = ({
   lyricsStatusLabel,
   isWaitingForTrack,
+  trackTitle,
+  trackArtist,
+  trackDuration,
+  trackArtworkUrl,
   ...rendererProps
 }) => {
   const { lines, activeLineIndex, activeWordIndex, palette, settings } = rendererProps;
@@ -32,7 +50,7 @@ export const StyleStage: FC<StyleStageProps> = ({
           justifyContent: "center",
           padding: "110px 72px 72px",
           textAlign: "center",
-          fontFamily: settings.fontFamily,
+          fontFamily: resolveStyleFont(settings.activeStyle, settings.fontFamily),
           zIndex: 10,
           gap: "10px",
         }}
@@ -134,16 +152,97 @@ export const StyleStage: FC<StyleStageProps> = ({
     );
   }
 
-  if (settings.activeStyle === "particle-morph") {
+  if (settings.activeStyle === "codestyle") {
     return (
-      <section
-        style={{
-          position: "absolute",
-          inset: 0,
-          zIndex: 10,
-        }}
-      >
-        <ParticleMorph {...rendererProps} />
+      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+        <CodestyleVisual {...rendererProps} />
+      </section>
+    );
+  }
+
+  if (settings.activeStyle === "branches") {
+    return (
+      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+        <BranchesStyle {...rendererProps} />
+      </section>
+    );
+  }
+
+  if (settings.activeStyle === "slot-machine") {
+    return (
+      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+        <SlotMachine {...rendererProps} />
+      </section>
+    );
+  }
+
+  if (settings.activeStyle === "fisheye") {
+    return (
+      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+        <FisheyeVisual {...rendererProps} />
+      </section>
+    );
+  }
+
+  if (settings.activeStyle === "ship") {
+    return (
+      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+        <ShipStyle {...rendererProps} />
+      </section>
+    );
+  }
+
+  if (settings.activeStyle === "silk") {
+    return (
+      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+        <SilkStyle {...rendererProps} />
+      </section>
+    );
+  }
+
+  if (settings.activeStyle === "web") {
+    return (
+      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+        <WebStyle {...rendererProps} />
+      </section>
+    );
+  }
+
+  if (settings.activeStyle === "native-map") {
+    return (
+      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+        <NativeDesignMap
+          {...rendererProps}
+          trackTitle={trackTitle}
+          trackArtist={trackArtist}
+          trackDuration={trackDuration}
+        />
+      </section>
+    );
+  }
+
+  if (settings.activeStyle === "native-money") {
+    return (
+      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+        <NativeDesignMoney
+          {...rendererProps}
+          trackTitle={trackTitle}
+          trackArtist={trackArtist}
+        />
+      </section>
+    );
+  }
+
+  if (settings.activeStyle === "native-notifications") {
+    return (
+      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
+        <NativeDesignNotifications
+          {...rendererProps}
+          trackTitle={trackTitle}
+          trackArtist={trackArtist}
+          trackArtworkUrl={trackArtworkUrl}
+          trackDuration={trackDuration}
+        />
       </section>
     );
   }
@@ -171,7 +270,7 @@ export const StyleStage: FC<StyleStageProps> = ({
           justifyContent: "center",
           padding: "110px 72px 72px",
           textAlign: "center",
-          fontFamily: settings.fontFamily,
+          fontFamily: resolveStyleFont(settings.activeStyle, settings.fontFamily),
           zIndex: 10,
         }}
       >
@@ -273,9 +372,6 @@ export const StyleStage: FC<StyleStageProps> = ({
         }}
       >
         Preview Slot · {activeStyleLabel}
-        {settings.activeStyle === "particle-morph"
-          ? ` (${settings.particleSubMode === "rose" ? "Magnetic Rose" : "Record"})`
-          : ""}
       </div>
     </>
   );
