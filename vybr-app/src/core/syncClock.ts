@@ -18,6 +18,8 @@ const INITIAL_STATE: PlaybackState = {
   isPlaying: false,
   playbackRate: 1.0,
   sentAt: 0,
+  firstVocalSec: null,
+  isVideoMode: undefined,
   connectionStatus: "disconnected",
 };
 
@@ -114,7 +116,9 @@ function updateSnapshotIfChanged(next: PlaybackState): void {
     prev.artworkUrl !== next.artworkUrl ||
     prev.duration !== next.duration ||
     prev.isPlaying !== next.isPlaying ||
-    prev.playbackRate !== next.playbackRate;
+    prev.playbackRate !== next.playbackRate ||
+    prev.isVideoMode !== next.isVideoMode ||
+    prev.firstVocalSec !== next.firstVocalSec;
 
   if (changed) {
     snapshotState = next;
@@ -220,6 +224,13 @@ function applyPlaybackPayload(payload: WsPlaybackPayload): void {
     isPlaying: safePlaying,
     playbackRate: safeRate,
     sentAt: safeSentAt,
+    firstVocalSec:
+      typeof payload.firstVocalSec === "number" &&
+      Number.isFinite(payload.firstVocalSec)
+        ? payload.firstVocalSec
+        : null,
+    isVideoMode:
+      typeof payload.isVideoMode === "boolean" ? payload.isVideoMode : undefined,
     connectionStatus: "active",
   });
 }
