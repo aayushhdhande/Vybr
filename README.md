@@ -7,8 +7,8 @@ Real-time word-by-word synced lyrics, reactive album artwork, and LAN remote cas
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-Edition%202024-DEA584?style=flat-square)
-![Rendering](https://img.shields.io/badge/Graphics-WebGL%20%2F%20Canvas%202D-000000?style=flat-square)
-![Extension](https://img.shields.io/badge/Extension-Chrome%20%2F%20Brave%20MV3-4285F4?style=flat-square)
+![Rendering](https://img.shields.io/badge/Graphics-WebGL%20%26%20Canvas%202D-000000?style=flat-square)
+![Extension](https://img.shields.io/badge/Extension-Chrome%20%26%20Brave%20MV3-4285F4?style=flat-square)
 
 <p align="center">
   <img src="./docs/media/hero-desktop.png" alt="Vybr v1 running Kinetic Stack with live synced English and Hinglish lyrics, Top Dynamic Island, Bottom Studio Dock, and glowing album-matched border" width="880" />
