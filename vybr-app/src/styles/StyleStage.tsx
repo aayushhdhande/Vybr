@@ -1,6 +1,10 @@
 import { type FC } from "react";
+import {
+  computeInstrumentalGap,
+  InstrumentalBreak,
+} from "../components/InstrumentalBreak";
 import { STYLE_OPTIONS } from "../core/settingsStore";
-import type { RendererProps } from "../types/vybr";
+import type { RendererProps, StyleId } from "../types/vybr";
 import { resolveStyleFont } from "./fontRegistry";
 import { BranchesStyle } from "./BranchesStyle";
 import { CodestyleVisual } from "./CodestyleVisual";
@@ -17,6 +21,18 @@ import { ShipStyle } from "./ShipStyle";
 import { SilkStyle } from "./SilkStyle";
 import { SlotMachine } from "./SlotMachine";
 import { WebStyle } from "./WebStyle";
+
+const ALWAYS_ALIVE_SCENES = new Set<StyleId>(["native-map", "constellations"]);
+
+const SCENE_UI_STYLES = new Set<StyleId>([
+  "native-map",
+  "constellations",
+  "messages",
+  "native-money",
+  "native-notifications",
+  "branches",
+  "web",
+]);
 
 export interface StyleStageProps extends RendererProps {
   lyricsStatusLabel?: string;
@@ -36,7 +52,16 @@ export const StyleStage: FC<StyleStageProps> = ({
   trackArtworkUrl,
   ...rendererProps
 }) => {
-  const { lines, activeLineIndex, activeWordIndex, palette, settings } = rendererProps;
+  const {
+    videoId,
+    currentTime,
+    isPlaying,
+    lines,
+    activeLineIndex,
+    activeWordIndex,
+    palette,
+    settings,
+  } = rendererProps;
 
   if (lines.length === 0) {
     return (
@@ -82,297 +107,220 @@ export const StyleStage: FC<StyleStageProps> = ({
     );
   }
 
-  if (settings.activeStyle === "messages") {
-    return (
-      <section
-        style={{
-          position: "absolute",
-          inset: 0,
-          zIndex: 10,
-        }}
-      >
-        <MessagesChat {...rendererProps} />
-      </section>
-    );
-  }
+  const gap = computeInstrumentalGap(
+    lines,
+    currentTime,
+    activeLineIndex,
+    trackDuration ?? 0,
+  );
 
-  if (settings.activeStyle === "cutout") {
-    return (
-      <section
-        style={{
-          position: "absolute",
-          inset: 0,
-          zIndex: 10,
-        }}
-      >
-        <CutoutStack {...rendererProps} />
-      </section>
-    );
-  }
+  // Scene/UI styles stay visible during breaks with a subtle bottom micro-indicator.
+  // For card/web/branch styles during an Intro (before line 0 has rendered), show the
+  // calm hero interlude instead of a completely empty black stage.
+  const isSceneStyle = SCENE_UI_STYLES.has(settings.activeStyle);
+  const breakVariant: "hero" | "micro" | null = gap
+    ? isSceneStyle
+      ? gap.label === "Intro" && !ALWAYS_ALIVE_SCENES.has(settings.activeStyle)
+        ? "hero"
+        : "micro"
+      : "hero"
+    : null;
 
-  if (settings.activeStyle === "wall") {
-    return (
-      <section
-        style={{
-          position: "absolute",
-          inset: 0,
-          zIndex: 10,
-        }}
-      >
-        <EditorialWall {...rendererProps} />
-      </section>
-    );
-  }
+  const hideUnderlyingForHero = breakVariant === "hero";
+  const gapKey = gap
+    ? `${videoId ?? "demo"}:${gap.prevEnd.toFixed(2)}:${gap.nextStart.toFixed(2)}`
+    : "";
 
-  if (settings.activeStyle === "kinetic-stack") {
-    return (
-      <section
-        style={{
-          position: "absolute",
-          inset: 0,
-          zIndex: 10,
-        }}
-      >
-        <KineticStack {...rendererProps} />
-      </section>
-    );
-  }
+  const renderStyle = () => {
+    switch (settings.activeStyle) {
+      case "messages":
+        return <MessagesChat {...rendererProps} />;
+      case "cutout":
+        return <CutoutStack {...rendererProps} />;
+      case "wall":
+        return <EditorialWall {...rendererProps} />;
+      case "kinetic-stack":
+        return <KineticStack {...rendererProps} />;
+      case "constellations":
+        return <Constellations3D {...rendererProps} />;
+      case "codestyle":
+        return <CodestyleVisual {...rendererProps} />;
+      case "branches":
+        return <BranchesStyle {...rendererProps} />;
+      case "slot-machine":
+        return <SlotMachine {...rendererProps} />;
+      case "fisheye":
+        return <FisheyeVisual {...rendererProps} />;
+      case "ship":
+        return <ShipStyle {...rendererProps} />;
+      case "silk":
+        return <SilkStyle {...rendererProps} />;
+      case "web":
+        return <WebStyle {...rendererProps} />;
+      case "native-map":
+        return (
+          <NativeDesignMap
+            {...rendererProps}
+            trackTitle={trackTitle}
+            trackArtist={trackArtist}
+            trackDuration={trackDuration}
+          />
+        );
+      case "native-money":
+        return (
+          <NativeDesignMoney
+            {...rendererProps}
+            trackTitle={trackTitle}
+            trackArtist={trackArtist}
+          />
+        );
+      case "native-notifications":
+        return (
+          <NativeDesignNotifications
+            {...rendererProps}
+            trackTitle={trackTitle}
+            trackArtist={trackArtist}
+            trackArtworkUrl={trackArtworkUrl}
+            trackDuration={trackDuration}
+          />
+        );
+      default: {
+        const activeStyleOption = STYLE_OPTIONS.find(
+          (s) => s.id === settings.activeStyle,
+        );
+        const prevLine =
+          activeLineIndex > 0 ? lines[activeLineIndex - 1] : null;
+        const activeLine =
+          activeLineIndex >= 0 && activeLineIndex < lines.length
+            ? lines[activeLineIndex]
+            : null;
+        const nextLine =
+          activeLineIndex >= 0 && activeLineIndex + 1 < lines.length
+            ? lines[activeLineIndex + 1]
+            : activeLineIndex === -1 && lines.length > 0
+              ? lines[0]
+              : null;
 
-  if (settings.activeStyle === "constellations") {
-    return (
-      <section
-        style={{
-          position: "absolute",
-          inset: 0,
-          zIndex: 10,
-        }}
-      >
-        <Constellations3D {...rendererProps} />
-      </section>
-    );
-  }
-
-  if (settings.activeStyle === "codestyle") {
-    return (
-      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-        <CodestyleVisual {...rendererProps} />
-      </section>
-    );
-  }
-
-  if (settings.activeStyle === "branches") {
-    return (
-      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-        <BranchesStyle {...rendererProps} />
-      </section>
-    );
-  }
-
-  if (settings.activeStyle === "slot-machine") {
-    return (
-      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-        <SlotMachine {...rendererProps} />
-      </section>
-    );
-  }
-
-  if (settings.activeStyle === "fisheye") {
-    return (
-      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-        <FisheyeVisual {...rendererProps} />
-      </section>
-    );
-  }
-
-  if (settings.activeStyle === "ship") {
-    return (
-      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-        <ShipStyle {...rendererProps} />
-      </section>
-    );
-  }
-
-  if (settings.activeStyle === "silk") {
-    return (
-      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-        <SilkStyle {...rendererProps} />
-      </section>
-    );
-  }
-
-  if (settings.activeStyle === "web") {
-    return (
-      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-        <WebStyle {...rendererProps} />
-      </section>
-    );
-  }
-
-  if (settings.activeStyle === "native-map") {
-    return (
-      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-        <NativeDesignMap
-          {...rendererProps}
-          trackTitle={trackTitle}
-          trackArtist={trackArtist}
-          trackDuration={trackDuration}
-        />
-      </section>
-    );
-  }
-
-  if (settings.activeStyle === "native-money") {
-    return (
-      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-        <NativeDesignMoney
-          {...rendererProps}
-          trackTitle={trackTitle}
-          trackArtist={trackArtist}
-        />
-      </section>
-    );
-  }
-
-  if (settings.activeStyle === "native-notifications") {
-    return (
-      <section style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-        <NativeDesignNotifications
-          {...rendererProps}
-          trackTitle={trackTitle}
-          trackArtist={trackArtist}
-          trackArtworkUrl={trackArtworkUrl}
-          trackDuration={trackDuration}
-        />
-      </section>
-    );
-  }
-
-  // Fallback minimalist 3-line preview for styles not yet implemented (Phases 4B–6).
-  const activeStyleLabel =
-    STYLE_OPTIONS.find((s) => s.id === settings.activeStyle)?.label ?? "Kinetic Stack";
-  const prevLine = activeLineIndex > 0 ? lines[activeLineIndex - 1] : null;
-  const currentLine =
-    activeLineIndex >= 0 && activeLineIndex < lines.length ? lines[activeLineIndex] : null;
-  const nextLine =
-    activeLineIndex >= 0 && activeLineIndex + 1 < lines.length
-      ? lines[activeLineIndex + 1]
-      : null;
-
-  return (
-    <>
-      <section
-        style={{
-          position: "absolute",
-          inset: 0,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "110px 72px 72px",
-          textAlign: "center",
-          fontFamily: resolveStyleFont(settings.activeStyle, settings.fontFamily),
-          zIndex: 10,
-        }}
-      >
-        {activeLineIndex === -1 || !currentLine ? (
+        return (
           <div
             style={{
-              fontSize: `${Math.round(30 * settings.textScale)}px`,
-              letterSpacing: "0.42em",
-              paddingLeft: "0.42em",
-              color: palette.secondary,
-              opacity: 0.72,
-            }}
-          >
-            • • •
-          </div>
-        ) : (
-          <div
-            style={{
-              maxWidth: "960px",
+              position: "absolute",
+              inset: 0,
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
+              justifyContent: "center",
+              padding: "110px 72px 72px",
+              textAlign: "center",
+              fontFamily: resolveStyleFont(
+                settings.activeStyle,
+                settings.fontFamily,
+              ),
               gap: `${Math.round(18 * settings.textScale)}px`,
             }}
           >
             <div
               style={{
-                minHeight: `${Math.round(28 * settings.textScale)}px`,
-                fontSize: `${Math.round(22 * settings.textScale)}px`,
-                fontWeight: 500,
-                color: "rgba(255, 255, 255, 0.28)",
-                transition: "opacity 220ms ease",
+                fontSize: "10px",
+                textTransform: "uppercase",
+                letterSpacing: "0.14em",
+                color: "rgba(255, 255, 255, 0.34)",
               }}
             >
-              {prevLine ? prevLine.text : ""}
+              {activeStyleOption?.label ?? settings.activeStyle}
             </div>
-
+            {prevLine && (
+              <div
+                style={{
+                  fontSize: `${Math.round(20 * settings.textScale)}px`,
+                  fontWeight: 500,
+                  color: "rgba(255, 255, 255, 0.24)",
+                  maxWidth: "78vw",
+                }}
+              >
+                {prevLine.text}
+              </div>
+            )}
             <div
               style={{
-                fontSize: `${Math.round(44 * settings.textScale)}px`,
+                fontSize: `${Math.round(34 * settings.textScale)}px`,
                 fontWeight: 700,
-                lineHeight: 1.24,
-                display: "flex",
-                flexWrap: "wrap",
-                justifyContent: "center",
-                gap: "0 0.28em",
+                lineHeight: 1.26,
+                maxWidth: "80vw",
+                color: palette.primary,
+                textShadow: "0 0 28px rgba(0,0,0,0.6)",
               }}
             >
-              {currentLine.words.map((word, idx) => {
-                const isActive = idx === activeWordIndex;
-                const isSung = activeWordIndex !== -1 && idx < activeWordIndex;
-                return (
-                  <span
-                    key={`${currentLine.id}-w-${idx}`}
-                    style={{
-                      color: isActive
-                        ? palette.primary
-                        : isSung
-                          ? palette.secondary
-                          : "rgba(255, 255, 255, 0.56)",
-                      textShadow: isActive ? `0 0 24px ${palette.glow}` : "none",
-                      transition: "color 95ms linear",
-                    }}
-                  >
-                    {word.text}
-                  </span>
-                );
-              })}
+              {activeLine
+                ? activeLine.words.length > 0
+                  ? activeLine.words.map((w, idx) => (
+                      <span
+                        key={`${activeLine.id}-${idx}`}
+                        style={{
+                          color:
+                            idx === activeWordIndex
+                              ? palette.primary
+                              : idx < activeWordIndex
+                                ? "rgba(255,255,255,0.86)"
+                                : "rgba(255,255,255,0.34)",
+                          transition: "color 120ms linear",
+                        }}
+                      >
+                        {idx > 0 ? " " : ""}
+                        {w.text}
+                      </span>
+                    ))
+                  : activeLine.text
+                : "···"}
             </div>
-
-            <div
-              style={{
-                minHeight: `${Math.round(28 * settings.textScale)}px`,
-                fontSize: `${Math.round(22 * settings.textScale)}px`,
-                fontWeight: 500,
-                color: "rgba(255, 255, 255, 0.28)",
-              }}
-            >
-              {nextLine ? nextLine.text : ""}
-            </div>
+            {nextLine && (
+              <div
+                style={{
+                  fontSize: `${Math.round(20 * settings.textScale)}px`,
+                  fontWeight: 500,
+                  color: "rgba(255, 255, 255, 0.2)",
+                  maxWidth: "78vw",
+                }}
+              >
+                {nextLine.text}
+              </div>
+            )}
           </div>
-        )}
-      </section>
+        );
+      }
+    }
+  };
 
+  return (
+    <section
+      style={{
+        position: "absolute",
+        inset: 0,
+        zIndex: 10,
+      }}
+    >
       <div
-        aria-hidden="true"
         style={{
-          position: "fixed",
-          bottom: "22px",
-          left: "50%",
-          transform: "translateX(-50%)",
-          zIndex: 20,
-          pointerEvents: "none",
-          fontSize: "11px",
-          letterSpacing: "0.1em",
-          textTransform: "uppercase",
-          color: "rgba(255, 255, 255, 0.20)",
-          whiteSpace: "nowrap",
+          position: "absolute",
+          inset: 0,
+          opacity: hideUnderlyingForHero ? 0 : 1,
+          transition: "opacity 240ms ease-out",
+          pointerEvents: hideUnderlyingForHero ? "none" : "auto",
         }}
       >
-        Preview Slot · {activeStyleLabel}
+        {renderStyle()}
       </div>
-    </>
+
+      {gap && breakVariant && (
+        <InstrumentalBreak
+          gap={gap}
+          palette={palette}
+          isPlaying={isPlaying}
+          lightweightMode={settings.lightweightMode}
+          variant={breakVariant}
+          gapKey={gapKey}
+        />
+      )}
+    </section>
   );
 };
