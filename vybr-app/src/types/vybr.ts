@@ -17,6 +17,8 @@ export interface WsPlaybackPayload {
   sentAt: number;
   /** Optional passive YouTube caption onset in seconds. */
   firstVocalSec?: number | null;
+  /** Optional YouTube video mode flag sent by the extension. */
+  isVideoMode?: boolean;
 }
 
 export interface PlaybackState extends WsPlaybackPayload {
@@ -89,6 +91,7 @@ export type MicrodotsSubMode = "bloom" | "nodes";
 export type BorderMode = "revolving" | "pulse" | "static";
 export type AmbientBorderMode = "comet" | "dual" | "off";
 export type BorderReactivity = "cadence" | "calm";
+export type AutoStyleMode = "off" | "random" | "smart";
 
 export interface BorderSettings {
   enabled: boolean;
@@ -107,6 +110,7 @@ export interface BorderSettings {
 export interface VybrSettings {
   activeStyle: StyleId;
   randomStyle: boolean;
+  autoStyleMode: AutoStyleMode;
   pinnedStyles: StyleId[];
   artworkStyle: ArtworkStyleId;
   microdotsMode: MicrodotsSubMode;
@@ -126,6 +130,8 @@ export interface VybrSettings {
   borderThickness: number;
   borderReactivity: BorderReactivity;
   borderBeatStrength: number;
+  dockPinned: boolean;
+  lightweightMode: boolean;
 }
 
 /** Exact contract all 6 style renderers receive. */
@@ -153,6 +159,7 @@ export type WsCommand =
 export const DEFAULT_SETTINGS: VybrSettings = {
   activeStyle: "kinetic-stack",
   randomStyle: true,
+  autoStyleMode: "random",
   pinnedStyles: ["kinetic-stack", "constellations", "codestyle", "messages"],
   artworkStyle: "original",
   microdotsMode: "bloom",
@@ -179,4 +186,6 @@ export const DEFAULT_SETTINGS: VybrSettings = {
   borderThickness: 1.0,
   borderReactivity: "cadence",
   borderBeatStrength: 1.0,
+  dockPinned: false,
+  lightweightMode: false,
 };

@@ -3,6 +3,7 @@ import {
   type AccentPalette,
   type AmbientBorderMode,
   type ArtworkStyleId,
+  type AutoStyleMode,
   type BorderMode,
   type BorderReactivity,
   type MicrodotsSubMode,
@@ -74,6 +75,7 @@ const VALID_MICRODOTS_MODES = new Set<MicrodotsSubMode>(["bloom", "nodes"]);
 const VALID_BORDER_MODES = new Set<BorderMode>(["revolving", "pulse", "static"]);
 const VALID_AMBIENT_BORDER_MODES = new Set<AmbientBorderMode>(["comet", "dual", "off"]);
 const VALID_BORDER_REACTIVITIES = new Set<BorderReactivity>(["cadence", "calm"]);
+const VALID_AUTO_STYLE_MODES = new Set<AutoStyleMode>(["off", "random", "smart"]);
 
 export function roundOffset(val: number, min = -2.0, max = 2.0): number {
   if (!Number.isFinite(val)) return 0;
@@ -134,16 +136,26 @@ export function loadSettings(): VybrSettings {
     const savedBorder: Partial<VybrSettings["border"]> =
       parsed.border && typeof parsed.border === "object" ? parsed.border : {};
 
+    const resolvedRandom =
+      typeof parsed.randomStyle === "boolean"
+        ? parsed.randomStyle
+        : DEFAULT_SETTINGS.randomStyle;
+    const resolvedAutoMode: AutoStyleMode = VALID_AUTO_STYLE_MODES.has(
+      parsed.autoStyleMode as AutoStyleMode,
+    )
+      ? (parsed.autoStyleMode as AutoStyleMode)
+      : resolvedRandom
+        ? "random"
+        : "off";
+
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
       activeStyle: VALID_STYLES.has(parsed.activeStyle as StyleId)
         ? (parsed.activeStyle as StyleId)
         : DEFAULT_SETTINGS.activeStyle,
-      randomStyle:
-        typeof parsed.randomStyle === "boolean"
-          ? parsed.randomStyle
-          : DEFAULT_SETTINGS.randomStyle,
+      randomStyle: resolvedAutoMode === "random",
+      autoStyleMode: resolvedAutoMode,
       pinnedStyles: Array.isArray(parsed.pinnedStyles)
         ? parsed.pinnedStyles.filter((s): s is StyleId =>
             VALID_STYLES.has(s as StyleId),
@@ -221,6 +233,14 @@ export function loadSettings(): VybrSettings {
         2.0,
         DEFAULT_SETTINGS.borderBeatStrength,
       ),
+      dockPinned:
+        typeof parsed.dockPinned === "boolean"
+          ? parsed.dockPinned
+          : DEFAULT_SETTINGS.dockPinned,
+      lightweightMode:
+        typeof parsed.lightweightMode === "boolean"
+          ? parsed.lightweightMode
+          : DEFAULT_SETTINGS.lightweightMode,
       border: {
         ...DEFAULT_SETTINGS.border,
         ...savedBorder,

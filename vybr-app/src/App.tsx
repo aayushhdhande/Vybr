@@ -31,12 +31,21 @@ import {
   syncClock,
   usePlaybackSync,
 } from "./core/syncClock";
+import { pickSmartStyle } from "./core/smartStylePicker";
 import { AlbumArtView } from "./shell/AlbumArtView";
 import { DynamicIsland } from "./shell/DynamicIsland";
 import { NeonBorder } from "./shell/NeonBorder";
 import { SettingsPanel } from "./shell/SettingsPanel";
+import { StudioDock, type StudioViewMode } from "./shell/StudioDock";
+import { StyleSelector } from "./shell/StyleSelector";
 import { StyleStage } from "./styles/StyleStage";
-import type { AccentPalette, LyricsData, VybrSettings } from "./types/vybr";
+import type {
+  AccentPalette,
+  AutoStyleMode,
+  LyricsData,
+  StyleId,
+  VybrSettings,
+} from "./types/vybr";
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -55,8 +64,9 @@ export function App() {
 
   const [settings, setSettings] = useState<VybrSettings>(() => loadSettings());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isStylesOpen, setIsStylesOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [viewMode, setViewMode] = useState<"lyrics" | "album-art">("lyrics");
+  const [viewMode, setViewMode] = useState<StudioViewMode>("lyrics");
 
   const [demoIsPlaying, setDemoIsPlaying] = useState(true);
   const [liveLyrics, setLiveLyrics] = useState<LyricsData>(EMPTY_LYRICS);
@@ -130,9 +140,39 @@ export function App() {
   activeLinesRef.current = activeLyrics.lines;
   activePlayingRef.current = activePlayback.isPlaying;
 
+  const [smartToast, setSmartToast] = useState<string | null>(null);
+  const smartToastTimerRef = useRef<number | null>(null);
+  const lastSmartPickedKeyRef = useRef<string | null>(null);
+  const manualOverrideKeyRef = useRef<string | null>(null);
+
+  const showSmartToast = useCallback(
+    (text: string) => {
+      if (settings.lightweightMode) return;
+      setSmartToast(text);
+      if (smartToastTimerRef.current !== null) {
+        window.clearTimeout(smartToastTimerRef.current);
+      }
+      smartToastTimerRef.current = window.setTimeout(() => {
+        smartToastTimerRef.current = null;
+        setSmartToast(null);
+      }, 2500);
+    },
+    [settings.lightweightMode],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (smartToastTimerRef.current !== null) {
+        window.clearTimeout(smartToastTimerRef.current);
+      }
+    };
+  }, []);
+
   // Randomize style automatically when the next song starts playing while Random is ON
-  const randomStyleRef = useRef(settings.randomStyle);
-  randomStyleRef.current = settings.randomStyle;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const autoStyleModeRef = useRef(settings.autoStyleMode);
+  autoStyleModeRef.current = settings.autoStyleMode;
   const lastRandomVideoIdRef = useRef<string | null>(activeVideoId);
 
   const pickNextRandomStyle = useCallback((currentStyle: VybrSettings["activeStyle"]) => {
@@ -147,13 +187,133 @@ export function App() {
     const hadPreviousTrack = lastRandomVideoIdRef.current !== null;
     lastRandomVideoIdRef.current = activeVideoId;
 
-    if (hadPreviousTrack && randomStyleRef.current) {
+    if (hadPreviousTrack && autoStyleModeRef.current === "random") {
       setSettings((prev) => ({
         ...prev,
         activeStyle: pickNextRandomStyle(prev.activeStyle),
       }));
     }
   }, [activeVideoId, pickNextRandomStyle]);
+
+  // Smart Auto (pacing-based): pick ONCE per track after lyrics finish loading
+  const activeTrackKey = isDemoMode ? DEMO_PLAYBACK.videoId : activeVideoId;
+  useEffect(() => {
+    if (settings.autoStyleMode !== "smart") return;
+    if (lyricsLoading && !isDemoMode) return;
+    if (!activeTrackKey || activeLyrics.lines.length < 3) return;
+    if (!isDemoMode && activeLyrics.videoId !== activeTrackKey) return;
+    if (
+      lastSmartPickedKeyRef.current === activeTrackKey ||
+      manualOverrideKeyRef.current === activeTrackKey
+    ) {
+      return;
+    }
+
+    lastSmartPickedKeyRef.current = activeTrackKey;
+    const pick = pickSmartStyle({
+      lyricsData: activeLyrics,
+      videoId: activeTrackKey,
+      trackTitle: activePlayback.title,
+      previousStyle: settings.activeStyle,
+      pinnedStyles: settings.pinnedStyles,
+    });
+    if (!pick) return;
+
+    setSettings((prev) =>
+      prev.activeStyle === pick.styleId
+        ? prev
+        : { ...prev, activeStyle: pick.styleId },
+    );
+    showSmartToast(
+      `✦ Smart · ${pick.metrics.label} (${pick.metrics.medianWps.toFixed(1)} wps) → ${pick.styleLabel}`,
+    );
+  }, [
+    settings.autoStyleMode,
+    settings.activeStyle,
+    settings.pinnedStyles,
+    lyricsLoading,
+    isDemoMode,
+    activeTrackKey,
+    activeLyrics,
+    activePlayback.title,
+    showSmartToast,
+  ]);
+
+  const handleManualStyleSelect = useCallback(
+    (styleId: StyleId) => {
+      if (activeTrackKey) {
+        manualOverrideKeyRef.current = activeTrackKey;
+      }
+      setSettings((prev) => ({
+        ...prev,
+        activeStyle: styleId,
+        // Respect Smart across future tracks; turn Random off on manual pick (existing behavior)
+        autoStyleMode: prev.autoStyleMode === "random" ? "off" : prev.autoStyleMode,
+        randomStyle: false,
+      }));
+    },
+    [activeTrackKey],
+  );
+
+  const handleCycleAutoStyleMode = useCallback(() => {
+    const current = settingsRef.current;
+    const nextMode: AutoStyleMode =
+      current.autoStyleMode === "off"
+        ? "smart"
+        : current.autoStyleMode === "smart"
+          ? "random"
+          : "off";
+
+    if (nextMode === "random") {
+      setSettings((prev) => ({
+        ...prev,
+        autoStyleMode: "random",
+        randomStyle: true,
+        activeStyle: pickNextRandomStyle(prev.activeStyle),
+      }));
+      return;
+    }
+
+    if (nextMode === "smart") {
+      manualOverrideKeyRef.current = null;
+      lastSmartPickedKeyRef.current = null;
+      const pick =
+        activeLyrics.lines.length >= 3 && activeTrackKey
+          ? pickSmartStyle({
+              lyricsData: activeLyrics,
+              videoId: activeTrackKey,
+              trackTitle: activePlayback.title,
+              previousStyle: current.activeStyle,
+              pinnedStyles: current.pinnedStyles,
+            })
+          : null;
+      if (pick) {
+        lastSmartPickedKeyRef.current = activeTrackKey;
+        showSmartToast(
+          `✦ Smart · ${pick.metrics.label} (${pick.metrics.medianWps.toFixed(1)} wps) → ${pick.styleLabel}`,
+        );
+        setSettings((prev) => ({
+          ...prev,
+          autoStyleMode: "smart",
+          randomStyle: false,
+          activeStyle: pick.styleId,
+        }));
+      } else {
+        setSettings((prev) => ({
+          ...prev,
+          autoStyleMode: "smart",
+          randomStyle: false,
+        }));
+      }
+      return;
+    }
+
+    setSettings((prev) => ({
+      ...prev,
+      autoStyleMode: "off",
+      randomStyle: false,
+    }));
+  }, [activeLyrics, activePlayback.title, activeTrackKey, pickNextRandomStyle, showSmartToast]);
 
   // Load saved per-track offset when active live videoId changes
   useEffect(() => {
@@ -735,10 +895,13 @@ export function App() {
       }
 
       if (event.key === "Escape") {
-        if (isSettingsOpen) {
+        if (isStylesOpen) {
+          event.preventDefault();
+          setIsStylesOpen(false);
+        } else if (isSettingsOpen) {
           event.preventDefault();
           setIsSettingsOpen(false);
-        } else if (viewMode === "album-art") {
+        } else if (viewMode !== "lyrics") {
           event.preventDefault();
           setViewMode("lyrics");
         } else if (isFullscreen) {
@@ -755,8 +918,8 @@ export function App() {
         return;
       }
 
-      // Only handle playback/style shortcuts while SettingsPanel is closed.
-      if (isSettingsOpen) {
+      // Only handle playback/style shortcuts while popovers are closed.
+      if (isSettingsOpen || isStylesOpen) {
         return;
       }
 
@@ -771,9 +934,10 @@ export function App() {
         handleTogglePlay();
       } else if (event.key === "a" || event.key === "A") {
         event.preventDefault();
-        setViewMode((prev) => (prev === "lyrics" ? "album-art" : "lyrics"));
+        setViewMode((prev) => (prev === "album-art" ? "lyrics" : "album-art"));
       } else if (event.key === "ArrowRight" || event.key === "]") {
         event.preventDefault();
+        if (activeTrackKey) manualOverrideKeyRef.current = activeTrackKey;
         setSettings((prev) => {
           const idx = Math.max(
             0,
@@ -784,6 +948,7 @@ export function App() {
         });
       } else if (event.key === "ArrowLeft" || event.key === "[") {
         event.preventDefault();
+        if (activeTrackKey) manualOverrideKeyRef.current = activeTrackKey;
         setSettings((prev) => {
           const idx = Math.max(
             0,
@@ -804,7 +969,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleTogglePlay, handleToggleFullscreen, handleSyncToFirstLine, isSettingsOpen, isFullscreen, viewMode]);
+  }, [handleTogglePlay, handleToggleFullscreen, handleSyncToFirstLine, isSettingsOpen, isStylesOpen, isFullscreen, viewMode, activeTrackKey]);
 
   const isPhraseStart =
     activeIndices.line >= 0 &&
@@ -822,47 +987,7 @@ export function App() {
   const isSyncingLyrics =
     lyricsLoading && !isDemoMode && Boolean(activePlayback.title);
 
-  // Detect large instrumental gaps (intro >= 5s, mid-song break >= 5s, outro >= 6s)
-  const isInstrumentalGap = (() => {
-    if (viewMode !== "lyrics" || isSyncingLyrics) return false;
-    const lines = activeLyrics.lines;
-    if (lines.length === 0 || activeIndices.line !== -1) return false;
-
-    let prevLine = null;
-    let nextLine = null;
-    for (let i = 0; i < lines.length; i += 1) {
-      if (lines[i].endTime <= stageTime) {
-        prevLine = lines[i];
-      } else if (lines[i].startTime > stageTime) {
-        nextLine = lines[i];
-        break;
-      }
-    }
-
-    // Intro instrumental gap before first lyric
-    if (!prevLine && nextLine) {
-      return nextLine.startTime >= 5.0 && stageTime < nextLine.startTime - 0.35;
-    }
-    // Mid-song instrumental break
-    if (prevLine && nextLine) {
-      const gap = nextLine.startTime - prevLine.endTime;
-      return (
-        gap >= 5.0 &&
-        stageTime >= prevLine.endTime + 0.6 &&
-        stageTime <= nextLine.startTime - 0.35
-      );
-    }
-    // Outro instrumental tail
-    if (prevLine && !nextLine && activePlayback.duration > 0) {
-      return (
-        activePlayback.duration - prevLine.endTime >= 6.0 &&
-        stageTime >= prevLine.endTime + 1.0
-      );
-    }
-    return false;
-  })();
-
-  const showAlbumArtOverlay = isInstrumentalGap || isSyncingLyrics;
+  const showAlbumArtOverlay = isSyncingLyrics;
 
   const lyricsStatusLabel =
     lyricsLoading && !isDemoMode
@@ -920,11 +1045,17 @@ export function App() {
     onToggleDemoMode: () =>
       setSettings((prev) => ({ ...prev, demoMode: !prev.demoMode })),
     onReturnToLyrics: () => setViewMode("lyrics"),
-    onOpenSettings: () => setIsSettingsOpen(true),
+    onOpenSettings: () => {
+      setIsStylesOpen(false);
+      setIsSettingsOpen(true);
+    },
   };
 
   return (
-    <main className="vybr-app-root">
+    <main
+      className="vybr-app-root"
+      data-lightweight={settings.lightweightMode ? "true" : undefined}
+    >
       {/* 1. Single-Screen View with smooth slide transitions during large instrumental gaps */}
       {viewMode === "lyrics" ? (
         <>
@@ -984,6 +1115,60 @@ export function App() {
             <AlbumArtView {...sharedAlbumArtProps} />
           </div>
         </>
+      ) : viewMode === "split" ? (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            display: "flex",
+            flexDirection: "row",
+            background: "#000000",
+            overflow: "hidden",
+          }}
+        >
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              position: "relative",
+              overflow: "hidden",
+              transform: "translateZ(0)",
+            }}
+          >
+            <AlbumArtView {...sharedAlbumArtProps} />
+          </div>
+          <div
+            className="vybr-stage-root"
+            style={{
+              flex: 1,
+              minWidth: 0,
+              position: "relative",
+              overflow: "hidden",
+              transform: "translateZ(0)",
+              borderLeft: "1px solid rgba(255, 255, 255, 0.08)",
+            }}
+            onPointerDown={handleStagePointerDown}
+            onPointerUp={handleStagePointerUp}
+            onPointerCancel={handleStagePointerCancel}
+          >
+            <StyleStage
+              videoId={activePlayback.videoId}
+              currentTime={stageTime}
+              isPlaying={activePlayback.isPlaying}
+              lines={activeLyrics.lines}
+              activeLineIndex={activeIndices.line}
+              activeWordIndex={activeIndices.word}
+              palette={effectivePalette}
+              settings={settings}
+              lyricsStatusLabel={lyricsStatusLabel}
+              isWaitingForTrack={!activePlayback.title}
+              trackTitle={activePlayback.title}
+              trackArtist={activePlayback.artist}
+              trackDuration={activePlayback.duration}
+              trackArtworkUrl={activePlayback.artworkUrl}
+            />
+          </div>
+        </div>
       ) : (
         <AlbumArtView {...sharedAlbumArtProps} />
       )}
@@ -1006,33 +1191,72 @@ export function App() {
         settings={settings}
         trackOffsetSec={trackOffsetSec}
         candidateInfo={isDemoMode ? { count: 0, currentIndex: 0 } : candidateInfo}
+        providerLabel={isDemoMode ? "Demo" : providerLabel}
+        matchInfo={isDemoMode ? null : matchInfo}
         isSettingsOpen={isSettingsOpen}
+        isStylesOpen={isStylesOpen}
         isFullscreen={isFullscreen}
         viewMode={viewMode}
         touchWakeSignal={touchWakeSignal}
         getCurrentTime={getCurrentTime}
         onToggleAlbumArt={() =>
-          setViewMode((prev) => (prev === "lyrics" ? "album-art" : "lyrics"))
+          setViewMode((prev) => (prev === "album-art" ? "lyrics" : "album-art"))
         }
         onTogglePlay={handleTogglePlay}
         onPrev={handlePrev}
         onNext={handleNext}
         onSeek={handleSeek}
-        onChangeStyle={(activeStyle) =>
-          setSettings((prev) => ({ ...prev, activeStyle, randomStyle: false }))
-        }
-        onToggleRandomStyle={() =>
-          setSettings((prev) => {
-            const nextRandom = !prev.randomStyle;
-            return {
-              ...prev,
-              randomStyle: nextRandom,
-              activeStyle: nextRandom
-                ? pickNextRandomStyle(prev.activeStyle)
-                : prev.activeStyle,
-            };
-          })
-        }
+        onChangeStyle={handleManualStyleSelect}
+        onOpenStyles={() => {
+          setIsSettingsOpen(false);
+          setIsStylesOpen(true);
+        }}
+        onChangeTrackOffset={handleChangeTrackOffset}
+        onSyncToFirstLine={handleSyncToFirstLine}
+        onCycleAltSync={handleCycleAltSync}
+        onToggleSettings={() => {
+          setIsStylesOpen(false);
+          setIsSettingsOpen((prev) => !prev);
+        }}
+        onMinimize={handleMinimize}
+        onToggleFullscreen={handleToggleFullscreen}
+        onClose={handleClose}
+      />
+
+      {/* 3B. Auto-Hiding Bottom Floating Liquid Glass Studio Dock */}
+      <StudioDock
+        settings={settings}
+        albumPalette={baseAlbumPalette}
+        effectivePalette={effectivePalette}
+        trackOffsetSec={trackOffsetSec}
+        isDemoMode={isDemoMode}
+        viewMode={viewMode}
+        isModalOpen={isSettingsOpen || isStylesOpen}
+        isStylesOpen={isStylesOpen}
+        onSelectStyle={handleManualStyleSelect}
+        onOpenStyles={() => {
+          setIsSettingsOpen(false);
+          setIsStylesOpen(true);
+        }}
+        onUpdateSettings={(updater) => setSettings(updater)}
+        onCycleAutoStyleMode={handleCycleAutoStyleMode}
+        onChangeTrackOffset={handleChangeTrackOffset}
+        onChangeViewMode={setViewMode}
+      />
+
+      {/* 3C. Shared Visual Style Selector (triggered by Top Island or Bottom Dock) */}
+      <StyleSelector
+        isOpen={isStylesOpen}
+        activeStyle={settings.activeStyle}
+        randomStyle={settings.randomStyle}
+        autoStyleMode={settings.autoStyleMode}
+        pinnedStyles={settings.pinnedStyles}
+        artworkStyle={settings.artworkStyle}
+        microdotsMode={settings.microdotsMode}
+        accentColor={effectivePalette.primary}
+        onSelectLyricStyle={handleManualStyleSelect}
+        onToggleRandomStyle={handleCycleAutoStyleMode}
+        onCycleAutoStyleMode={handleCycleAutoStyleMode}
         onTogglePinStyle={(styleId) =>
           setSettings((prev) => {
             const exists = prev.pinnedStyles.includes(styleId);
@@ -1050,12 +1274,7 @@ export function App() {
         onSelectMicrodotsMode={(microdotsMode) =>
           setSettings((prev) => ({ ...prev, microdotsMode }))
         }
-        onChangeTrackOffset={handleChangeTrackOffset}
-        onCycleAltSync={handleCycleAltSync}
-        onToggleSettings={() => setIsSettingsOpen((prev) => !prev)}
-        onMinimize={handleMinimize}
-        onToggleFullscreen={handleToggleFullscreen}
-        onClose={handleClose}
+        onClose={() => setIsStylesOpen(false)}
       />
 
       {/* 4. Non-Blocking Translucent Settings Popover */}
@@ -1072,9 +1291,9 @@ export function App() {
           effectivePalette={effectivePalette}
           connectionStatus={livePlayback.connectionStatus}
           isFullscreen={isFullscreen}
-          viewMode={viewMode}
+          viewMode={viewMode === "album-art" ? "album-art" : "lyrics"}
           onToggleViewMode={() =>
-            setViewMode((prev) => (prev === "lyrics" ? "album-art" : "lyrics"))
+            setViewMode((prev) => (prev === "album-art" ? "lyrics" : "album-art"))
           }
           onUpdateSettings={(updater) => setSettings(updater)}
           onChangeTrackOffset={handleChangeTrackOffset}
@@ -1085,13 +1304,44 @@ export function App() {
           onClose={() => setIsSettingsOpen(false)}
         />
       )}
+      {/* 4B. Subtle Transient Smart Auto Toast Pill (2.5s) */}
+      {smartToast && !settings.lightweightMode && (
+        <div
+          aria-live="polite"
+          style={{
+            position: "fixed",
+            top: "calc(var(--safe-top, 0px) + 64px)",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 36,
+            pointerEvents: "none",
+            padding: "6px 13px",
+            borderRadius: "999px",
+            background: "rgba(16, 16, 20, 0.78)",
+            backdropFilter: "blur(16px) saturate(1.3)",
+            WebkitBackdropFilter: "blur(16px) saturate(1.3)",
+            border: "1px solid rgba(255, 255, 255, 0.1)",
+            boxShadow:
+              "0 10px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14)",
+            color: "rgba(255, 255, 255, 0.88)",
+            fontSize: "11.5px",
+            fontWeight: 500,
+            letterSpacing: "0.01em",
+            whiteSpace: "nowrap",
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          {smartToast}
+        </div>
+      )}
+
       {/* 5. Dismissible Caption Align / Video Intro Hint Pill */}
       {showAnyHint && activeVideoId && (
         <div
           data-hud="true"
           style={{
             position: "fixed",
-            bottom: "calc(var(--safe-bottom, 0px) + 24px)",
+            bottom: "calc(var(--safe-bottom, 0px) + 76px)",
             left: "50%",
             transform: "translateX(-50%)",
             zIndex: 35,

@@ -4,6 +4,7 @@ import { ARTWORK_STYLE_OPTIONS, STYLE_OPTIONS } from "../core/settingsStore";
 import { resolveStyleFont } from "../styles/fontRegistry";
 import type {
   ArtworkStyleId,
+  AutoStyleMode,
   MicrodotsSubMode,
   StyleFamily,
   StyleId,
@@ -14,12 +15,14 @@ export interface StyleSelectorProps {
   isOpen: boolean;
   activeStyle: StyleId;
   randomStyle: boolean;
+  autoStyleMode?: AutoStyleMode;
   pinnedStyles: StyleId[];
   artworkStyle: ArtworkStyleId;
   microdotsMode: MicrodotsSubMode;
   accentColor: string;
   onSelectLyricStyle: (id: StyleId) => void;
   onToggleRandomStyle: () => void;
+  onCycleAutoStyleMode?: () => void;
   onTogglePinStyle: (id: StyleId) => void;
   onSelectArtworkStyle: (id: ArtworkStyleId) => void;
   onSelectMicrodotsMode: (mode: MicrodotsSubMode) => void;
@@ -398,12 +401,14 @@ export const StyleSelector: FC<StyleSelectorProps> = ({
   isOpen,
   activeStyle,
   randomStyle,
+  autoStyleMode,
   pinnedStyles,
   artworkStyle,
   microdotsMode,
   accentColor,
   onSelectLyricStyle,
   onToggleRandomStyle,
+  onCycleAutoStyleMode,
   onTogglePinStyle,
   onSelectArtworkStyle,
   onSelectMicrodotsMode,
@@ -426,6 +431,16 @@ export const StyleSelector: FC<StyleSelectorProps> = ({
   if (!isOpen) return null;
 
   const pinnedItems = STYLE_OPTIONS.filter((s) => pinnedStyles.includes(s.id));
+  const effectiveAutoMode: AutoStyleMode =
+    autoStyleMode ?? (randomStyle ? "random" : "off");
+  const isAutoOn = effectiveAutoMode !== "off";
+  const autoModeTooltip =
+    effectiveAutoMode === "off"
+      ? "Auto Style: Off — keeps your chosen style. Click for Smart (pacing-based)."
+      : effectiveAutoMode === "smart"
+        ? "Auto Style: Smart — picks style from each song's vocal pacing. Click for Random."
+        : "Auto Style: Random — picks a random style each track. Click to turn Off.";
+  const handleAutoClick = onCycleAutoStyleMode ?? onToggleRandomStyle;
 
   return createPortal(
     <div
@@ -465,13 +480,25 @@ export const StyleSelector: FC<StyleSelectorProps> = ({
             {tab === "lyrics" && (
               <button
                 type="button"
-                className={`vsel-random-btn ${randomStyle ? "is-active" : ""}`}
-                style={randomStyle ? { borderColor: accentColor } : undefined}
-                onClick={onToggleRandomStyle}
+                className={`vsel-random-btn ${isAutoOn ? "is-active" : ""}`}
+                style={isAutoOn ? { borderColor: accentColor } : undefined}
+                title={autoModeTooltip}
+                aria-label={autoModeTooltip}
+                onClick={handleAutoClick}
               >
-                <span>Random</span>
+                <span>
+                  {effectiveAutoMode === "smart"
+                    ? "✦ Smart"
+                    : effectiveAutoMode === "random"
+                      ? "Random"
+                      : "Auto"}
+                </span>
                 <span style={{ opacity: 0.72, fontSize: "10px" }}>
-                  {randomStyle ? "ON" : "OFF"}
+                  {effectiveAutoMode === "off"
+                    ? "OFF"
+                    : effectiveAutoMode === "smart"
+                      ? "ON"
+                      : "ON"}
                 </span>
               </button>
             )}
@@ -494,7 +521,7 @@ export const StyleSelector: FC<StyleSelectorProps> = ({
                   <h3 className="vsel-group-title">Pinned</h3>
                   <div className="vsel-pinned-bar">
                     {pinnedItems.map((s) => {
-                      const active = !randomStyle && activeStyle === s.id;
+                      const active = effectiveAutoMode !== "random" && activeStyle === s.id;
                       return (
                         <button
                           key={`pin-${s.id}`}
@@ -527,7 +554,7 @@ export const StyleSelector: FC<StyleSelectorProps> = ({
                     <h3 className="vsel-group-title">{family}</h3>
                     <div className="vsel-grid">
                       {items.map((style) => {
-                        const isActive = !randomStyle && activeStyle === style.id;
+                        const isActive = effectiveAutoMode !== "random" && activeStyle === style.id;
                         const isPinned = pinnedStyles.includes(style.id);
                         return (
                           <div
