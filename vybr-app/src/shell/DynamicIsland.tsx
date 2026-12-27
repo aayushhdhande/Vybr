@@ -2,6 +2,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
+  memo,
   useCallback,
   useEffect,
   useRef,
@@ -61,7 +62,7 @@ function formatOffset(sec: number): string {
   return `${sec > 0 ? "+" : ""}${sec.toFixed(1)}s`;
 }
 
-export function DynamicIsland({
+export const DynamicIsland = memo(function DynamicIsland({
   playback,
   isDemoMode,
   palette,
@@ -280,18 +281,43 @@ export function DynamicIsland({
     paintScrubber();
     if (!isExpanded || !playback.isPlaying || isEco) return;
     let rafId = 0;
+    let active = true;
     const tick = () => {
+      rafId = 0;
+      if (!active || document.visibilityState === "hidden") return;
       paintScrubber();
       rafId = requestAnimationFrame(tick);
     };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    const onVis = () => {
+      if (document.visibilityState === "hidden") {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (active && !rafId) {
+        paintScrubber();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    if (document.visibilityState !== "hidden") {
+      rafId = requestAnimationFrame(tick);
+    }
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVis);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [isExpanded, playback.isPlaying, playback.videoId, playback.duration, isEco, paintScrubber]);
 
-  // Low-frequency fallback scrubber paint in Eco mode
+  // Low-frequency fallback scrubber paint in Eco mode (paused when tab/window hidden)
   useEffect(() => {
     if (!isExpanded || !playback.isPlaying || !isEco) return;
-    const id = window.setInterval(paintScrubber, 500);
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") {
+        paintScrubber();
+      }
+    }, 500);
     return () => window.clearInterval(id);
   }, [isExpanded, playback.isPlaying, isEco, paintScrubber]);
 
@@ -829,7 +855,7 @@ export function DynamicIsland({
       </div>
     </>
   );
-}
+});
 
 function MusicNoteIcon() {
   return (
