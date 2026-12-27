@@ -1,4 +1,5 @@
 .vybr-cutout-stage {
+  --tilt-mult: 1;
   --cutout-base-size: clamp(
     20px,
     calc(min(4vw, 6vh) * var(--vybr-text-scale, 1) * var(--line-density-scale, 1)),
@@ -8,7 +9,10 @@
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 108px clamp(40px, 6vw, 96px) clamp(56px, 8vh, 92px);
+  padding: calc(var(--safe-top, 0px) + 108px)
+    max(clamp(40px, 6vw, 96px), calc(var(--safe-right, 0px) + 12px))
+    calc(var(--safe-bottom, 0px) + clamp(56px, 8vh, 92px))
+    max(clamp(40px, 6vw, 96px), calc(var(--safe-left, 0px) + 12px));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -102,11 +106,66 @@
   0% {
     opacity: 0;
     transform: translate3d(0, -16px, 0) scale(calc(var(--word-scale, 1) * 1.24))
-      rotate(calc(var(--tilt-deg, 0) * 1.85deg));
+      rotate(calc(var(--tilt-deg, 0) * var(--tilt-mult, 1) * 1.85deg));
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(var(--word-scale, 1))
-      rotate(calc(var(--tilt-deg, 0) * 1deg));
+      rotate(calc(var(--tilt-deg, 0) * var(--tilt-mult, 1) * 1deg));
+  }
+}
+
+/* Portrait phone */
+@media (max-width: 560px) {
+  .vybr-cutout-stage {
+    --tilt-mult: 0.65;
+    --cutout-base-size: clamp(
+      18px,
+      min(
+        calc(7.6vw * var(--vybr-text-scale, 1) * var(--line-density-scale, 1)),
+        9.5vw
+      ),
+      46px
+    );
+    padding: calc(var(--safe-top, 0px) + 74px)
+      max(16px, calc(var(--safe-right, 0px) + 12px))
+      calc(var(--safe-bottom, 0px) + 32px)
+      max(16px, calc(var(--safe-left, 0px) + 12px));
+  }
+
+  .vybr-cutout-collage {
+    width: 100%;
+    max-width: calc(100vw - 32px);
+    column-gap: clamp(6px, 2vw, 12px);
+    row-gap: clamp(10px, 2.2vh, 18px);
+  }
+
+  .cutout-tile {
+    max-width: calc(100vw - 32px);
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+}
+
+/* Short landscape phone */
+@media (max-height: 500px) {
+  .vybr-cutout-stage {
+    --cutout-base-size: clamp(
+      16px,
+      min(
+        calc(8.6dvh * var(--vybr-text-scale, 1) * var(--line-density-scale, 1)),
+        11dvh
+      ),
+      42px
+    );
+    padding: calc(var(--safe-top, 0px) + 56px)
+      max(24px, calc(var(--safe-right, 0px) + 16px))
+      calc(var(--safe-bottom, 0px) + 20px)
+      max(24px, calc(var(--safe-left, 0px) + 16px));
+  }
+
+  .vybr-cutout-collage {
+    row-gap: clamp(8px, 2.4dvh, 14px);
+    column-gap: clamp(8px, 1.5vw, 14px);
   }
 }

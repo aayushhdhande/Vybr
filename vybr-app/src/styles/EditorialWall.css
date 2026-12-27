@@ -13,23 +13,23 @@
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0px,
-    transparent 88px,
-    rgba(0, 0, 0, 0.32) 146px,
-    black 220px,
-    black calc(100% - 148px),
-    rgba(0, 0, 0, 0.3) calc(100% - 68px),
-    transparent calc(100% - 18px),
+    transparent calc(var(--safe-top, 0px) + 88px),
+    rgba(0, 0, 0, 0.32) calc(var(--safe-top, 0px) + 146px),
+    black calc(var(--safe-top, 0px) + 220px),
+    black calc(100% - var(--safe-bottom, 0px) - 148px),
+    rgba(0, 0, 0, 0.3) calc(100% - var(--safe-bottom, 0px) - 68px),
+    transparent calc(100% - var(--safe-bottom, 0px) - 18px),
     transparent 100%
   );
   mask-image: linear-gradient(
     to bottom,
     transparent 0px,
-    transparent 88px,
-    rgba(0, 0, 0, 0.32) 146px,
-    black 220px,
-    black calc(100% - 148px),
-    rgba(0, 0, 0, 0.3) calc(100% - 68px),
-    transparent calc(100% - 18px),
+    transparent calc(var(--safe-top, 0px) + 88px),
+    rgba(0, 0, 0, 0.32) calc(var(--safe-top, 0px) + 146px),
+    black calc(var(--safe-top, 0px) + 220px),
+    black calc(100% - var(--safe-bottom, 0px) - 148px),
+    rgba(0, 0, 0, 0.3) calc(100% - var(--safe-bottom, 0px) - 68px),
+    transparent calc(100% - var(--safe-bottom, 0px) - 18px),
     transparent 100%
   );
 }
@@ -116,4 +116,81 @@
   font-weight: 800;
   transform: scale(1.03);
   text-shadow: 0 0 24px var(--wall-glow, rgba(255, 59, 92, 0.65));
+}
+
+/* Portrait phone */
+@media (max-width: 560px) {
+  .wall-stage {
+    --wall-font-size: clamp(
+      18px,
+      min(calc(6.2vw * var(--vybr-text-scale, 1)), 8.2vw),
+      38px
+    );
+    width: 100%;
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent calc(var(--safe-top, 0px) + 64px),
+      rgba(0, 0, 0, 0.32) calc(var(--safe-top, 0px) + 114px),
+      black calc(var(--safe-top, 0px) + 170px),
+      black calc(100% - var(--safe-bottom, 0px) - 96px),
+      rgba(0, 0, 0, 0.3) calc(100% - var(--safe-bottom, 0px) - 42px),
+      transparent calc(100% - var(--safe-bottom, 0px) - 10px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent calc(var(--safe-top, 0px) + 64px),
+      rgba(0, 0, 0, 0.32) calc(var(--safe-top, 0px) + 114px),
+      black calc(var(--safe-top, 0px) + 170px),
+      black calc(100% - var(--safe-bottom, 0px) - 96px),
+      rgba(0, 0, 0, 0.3) calc(100% - var(--safe-bottom, 0px) - 42px),
+      transparent calc(100% - var(--safe-bottom, 0px) - 10px),
+      transparent 100%
+    );
+  }
+
+  .wall-flow {
+    padding-left: max(16px, calc(var(--safe-left, 0px) + 12px));
+    padding-right: max(16px, calc(var(--safe-right, 0px) + 12px));
+    line-height: 1.32;
+  }
+}
+
+/* Short landscape phone */
+@media (max-height: 500px) {
+  .wall-stage {
+    --wall-font-size: clamp(
+      17px,
+      min(calc(6.2dvh * var(--vybr-text-scale, 1)), 7.6dvh),
+      32px
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent calc(var(--safe-top, 0px) + 46px),
+      rgba(0, 0, 0, 0.32) calc(var(--safe-top, 0px) + 84px),
+      black calc(var(--safe-top, 0px) + 122px),
+      black calc(100% - var(--safe-bottom, 0px) - 68px),
+      rgba(0, 0, 0, 0.3) calc(100% - var(--safe-bottom, 0px) - 30px),
+      transparent calc(100% - var(--safe-bottom, 0px) - 8px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent calc(var(--safe-top, 0px) + 46px),
+      rgba(0, 0, 0, 0.32) calc(var(--safe-top, 0px) + 84px),
+      black calc(var(--safe-top, 0px) + 122px),
+      black calc(100% - var(--safe-bottom, 0px) - 68px),
+      rgba(0, 0, 0, 0.3) calc(100% - var(--safe-bottom, 0px) - 30px),
+      transparent calc(100% - var(--safe-bottom, 0px) - 8px),
+      transparent 100%
+    );
+  }
+
+  .wall-flow {
+    line-height: 1.24;
+  }
 }
