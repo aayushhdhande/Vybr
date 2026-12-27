@@ -2,7 +2,7 @@ import { type FC, useEffect, useRef } from "react";
 import type { RendererProps } from "../types/vybr";
 
 const MAX_CLUSTER_WORDS = 18;
-const DUST_COUNT = 38;
+const DUST_COUNT = 140;
 const SPRITE_SIZE = 48;
 const OUTGOING_FADE_SEC = 0.42;
 const ROLLOVER_TEXT_FADE_SEC = 0.07;
@@ -38,6 +38,8 @@ interface DustStar {
   phase: number;
   speed: number;
   depth: number;
+  isGlint: boolean;
+  tint: 0 | 1 | 2;
 }
 
 interface ClusterWordSource {
@@ -278,14 +280,29 @@ function buildDustStars(seedKey: string): DustStar[] {
   const rng = mulberry32(hashSeed(`dust:${seedKey}`));
   const dust: DustStar[] = [];
   for (let i = 0; i < DUST_COUNT; i += 1) {
+    const tier = rng();
+    const isGlint = tier > 0.945;
+    const isMid = !isGlint && tier > 0.74;
+    const tintRoll = rng();
+    const tint: 0 | 1 | 2 = tintRoll < 0.62 ? 0 : tintRoll < 0.84 ? 1 : 2;
     dust.push({
       xFrac: rng(),
       yFrac: rng(),
-      radius: 0.5 + rng() * 0.7,
-      alpha: 0.05 + rng() * 0.1,
+      radius: isGlint
+        ? 2.6 + rng() * 1.4
+        : isMid
+          ? 1.0 + rng() * 0.65
+          : 0.55 + rng() * 0.55,
+      alpha: isGlint
+        ? 0.24 + rng() * 0.16
+        : isMid
+          ? 0.18 + rng() * 0.16
+          : 0.07 + rng() * 0.11,
       phase: rng() * Math.PI * 2,
-      speed: 0.6 + rng() * 1.1,
-      depth: (rng() - 0.5) * 90,
+      speed: isGlint ? 1.1 + rng() * 1.2 : 0.65 + rng() * 1.25,
+      depth: (rng() - 0.5) * 140,
+      isGlint,
+      tint,
     });
   }
   return dust;
@@ -972,9 +989,9 @@ export const Constellations3D: FC<RendererProps> = (props) => {
       biasX: number,
       biasY: number,
     ) => {
-      const zNorm = node.z / 110;
-      const dx = (Math.sin(tDrift * 0.45) * 12 * tEnergy + biasX) * zNorm;
-      const dy = (Math.cos(tDrift * 0.35) * 7 * tEnergy + biasY) * zNorm;
+      // Uniform camera pan keeps all words & linkages rigidly locked together.
+      const dx = Math.sin(tDrift * 0.45) * 4 * tEnergy - biasX;
+      const dy = Math.cos(tDrift * 0.35) * 2.5 * tEnergy - biasY;
       const depthScale = 1 + node.z / 950;
       return {
         x: node.x + dx,
@@ -1373,15 +1390,15 @@ export const Constellations3D: FC<RendererProps> = (props) => {
         }
       }
 
-      // Smooth camera parallax bias toward 4% of active star offset
+      // Smooth camera pan toward each newly added word (gentle, clamped so nothing leaves frame)
       let targetBiasX = 0;
       let targetBiasY = 0;
       if (activeCluster && lastRevealedIdx >= 0 && lastRevealedIdx < activeCluster.nodes.length) {
         const activeNode = activeCluster.nodes[lastRevealedIdx];
-        targetBiasX = (activeNode.x - width * 0.5) * 0.04;
-        targetBiasY = (activeNode.y - height * 0.5) * 0.04;
+        targetBiasX = clamp((activeNode.x - width * 0.5) * 0.09, -56, 56);
+        targetBiasY = clamp((activeNode.y - height * 0.5) * 0.09, -36, 36);
       }
-      const biasLerp = 1 - Math.exp(-3.2 * dt);
+      const biasLerp = 1 - Math.exp(-3.4 * dt);
       camBiasX += (targetBiasX - camBiasX) * biasLerp;
       camBiasY += (targetBiasY - camBiasY) * biasLerp;
 
@@ -1394,22 +1411,41 @@ export const Constellations3D: FC<RendererProps> = (props) => {
       ctx.fillStyle = "#000000";
       ctx.fillRect(0, 0, width, height);
 
-      // 2. Ultra-restrained deep-space dust (~38 micro-stars)
+      // 2. Layered deep-space starfield (micro-stars, mid twinkle stars & delicate glints)
       for (let i = 0; i < dustStars.length; i += 1) {
         const d = dustStars[i];
+        const parallax = 0.28 + (d.depth + 70) / 220;
         const px =
           d.xFrac * width +
-          Math.sin(driftTime * 0.25 + d.phase) * 6 * motionEnergy +
-          camBiasX * (d.depth / 140);
+          Math.sin(driftTime * 0.25 + d.phase) * 7 * motionEnergy -
+          camBiasX * parallax;
         const py =
           d.yFrac * height +
-          Math.cos(driftTime * 0.2 + d.phase) * 4 * motionEnergy +
-          camBiasY * (d.depth / 140);
-        const twinkle = 0.72 + 0.28 * Math.sin(driftTime * d.speed + d.phase);
-        ctx.fillStyle = `rgba(255, 255, 255, ${(d.alpha * twinkle).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, d.radius, 0, Math.PI * 2);
-        ctx.fill();
+          Math.cos(driftTime * 0.2 + d.phase) * 5 * motionEnergy -
+          camBiasY * parallax;
+        const twinkle = d.isGlint
+          ? 0.58 + 0.42 * Math.sin(driftTime * d.speed + d.phase)
+          : 0.68 + 0.32 * Math.sin(driftTime * d.speed + d.phase);
+        const a = d.alpha * twinkle;
+        const colorRgb =
+          d.tint === 1 ? "214, 232, 255" : d.tint === 2 ? "255, 240, 214" : "255, 255, 255";
+
+        if (d.isGlint) {
+          drawFourPointStar(
+            ctx,
+            px,
+            py,
+            d.radius * (0.9 + 0.2 * twinkle),
+            d.radius * 0.26,
+            `rgb(${colorRgb})`,
+            a,
+          );
+        } else {
+          ctx.fillStyle = `rgba(${colorRgb}, ${a.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, d.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       // 3. Fading outgoing cluster (uses exact LIVE parallax so shared anchor stays welded)
