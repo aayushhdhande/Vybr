@@ -294,6 +294,7 @@ export const FisheyeVisual: FC<RendererProps> = ({
   const [webglFailed, setWebglFailed] = useState(false);
 
   const sizeRef = useRef({ width: 1280, height: 720, dpr: 1 });
+  const lastDrawSigRef = useRef("");
   const rafRef = useRef<number | null>(null);
   const animStateRef = useRef<{
     videoId: string | null;
@@ -418,6 +419,18 @@ export const FisheyeVisual: FC<RendererProps> = ({
 
     const pxW = offscreen.width;
     const pxH = offscreen.height;
+    const stCheck = animStateRef.current;
+    // Skip redundant canvas redraw & WebGL texImage2D uploads on identical static frames
+    if (!stCheck.animating) {
+      const drawSig = `${visualPos.toFixed(4)}|${pxW}x${pxH}|${words.length}|${words[Math.max(0, Math.round(visualPos))]?.text ?? ""}|${pal.primary}|${pal.secondary}|${cfg.textScale}|${cfg.fontFamily}|${reduced ? 1 : 0}`;
+      if (drawSig === lastDrawSigRef.current) {
+        return;
+      }
+      lastDrawSigRef.current = drawSig;
+    } else {
+      lastDrawSigRef.current = "";
+    }
+
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
@@ -732,6 +745,7 @@ export const FisheyeVisual: FC<RendererProps> = ({
     let alive = true;
     const onFontsLoaded = () => {
       if (alive) {
+        lastDrawSigRef.current = "";
         drawFrameRef.current(animStateRef.current.currentPos);
       }
     };
@@ -740,6 +754,7 @@ export const FisheyeVisual: FC<RendererProps> = ({
 
     return () => {
       alive = false;
+      lastDrawSigRef.current = "";
       stopLoop();
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
