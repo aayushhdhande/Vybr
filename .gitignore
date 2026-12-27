@@ -5,6 +5,8 @@ node_modules/
 dist/
 vybr-app/dist/
 vybr-app/src-tauri/target/
+Vybr-v1-Portable/
+Vybr-v1-Portable.zip
 
 # OS files
 .DS_Store
