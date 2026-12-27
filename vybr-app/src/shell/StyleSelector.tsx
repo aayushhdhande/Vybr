@@ -1,4 +1,4 @@
-import { type FC, useEffect, useState } from "react";
+import { type FC, memo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ARTWORK_STYLE_OPTIONS, STYLE_OPTIONS } from "../core/settingsStore";
 import { resolveStyleFont } from "../styles/fontRegistry";
@@ -397,7 +397,7 @@ function ArtworkMiniPreview({
   );
 }
 
-export const StyleSelector: FC<StyleSelectorProps> = ({
+export const StyleSelector: FC<StyleSelectorProps> = memo(({
   isOpen,
   activeStyle,
   randomStyle,
@@ -686,4 +686,4 @@ export const StyleSelector: FC<StyleSelectorProps> = ({
     </div>,
     document.body,
   );
-};
+});

@@ -1,4 +1,4 @@
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, memo, useCallback, useEffect, useRef, useState } from "react";
 import { roundOffset, STYLE_OPTIONS } from "../core/settingsStore";
 import { FONT_REGISTRY, normalizeFontId } from "../styles/fontRegistry";
 import type {
@@ -33,7 +33,7 @@ function getShortStyleLabel(label: string): string {
   return label.replace(/^Native Design /, "").replace(/ Visual$/, "");
 }
 
-export function StudioDock({
+export const StudioDock = memo(function StudioDock({
   settings,
   albumPalette,
   effectivePalette,
@@ -537,7 +537,7 @@ export function StudioDock({
       </nav>
     </>
   );
-}
+});
 
 function SparkleIcon() {
   return (

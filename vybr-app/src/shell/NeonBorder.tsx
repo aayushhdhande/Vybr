@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useMemo, useRef } from "react";
+import { type CSSProperties, memo, useEffect, useMemo, useRef } from "react";
 import type { AccentPalette, AmbientBorderMode, VybrSettings } from "../types/vybr";
 import { usePrefersReducedMotion } from "../styles/styleUtils";
 
@@ -256,7 +256,7 @@ function buildRimStops(
   return parts.join(", ");
 }
 
-export function NeonBorder({
+export const NeonBorder = memo(function NeonBorder({
   settings,
   palette,
   isPlaying,
@@ -775,4 +775,4 @@ export function NeonBorder({
       {staticFogStyle && <div style={staticFogStyle} />}
     </div>
   );
-}
+});
