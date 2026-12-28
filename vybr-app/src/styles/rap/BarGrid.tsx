@@ -96,15 +96,18 @@ export const BarGrid: FC<RendererProps> = ({
     }
 
     const emojis = resolveTokenEmojis(flatEmojiInputs);
-    const emojiMap = new Map<string, string>();
-    for (let i = 0; i < flatEmojiInputs.length; i += 1) {
+    // Max 1 compact emoji marker per active bar cell (last match in bar)
+    const barEmojiMap = new Map<number, string>();
+    for (let i = flatEmojiInputs.length - 1; i >= 0; i -= 1) {
       const emoji = emojis[i];
       if (!emoji) continue;
       const inp = flatEmojiInputs[i];
-      emojiMap.set(`${inp.lineIdx}:${inp.origIndex}`, emoji);
+      if (!barEmojiMap.has(inp.lineIdx)) {
+        barEmojiMap.set(inp.lineIdx, emoji);
+      }
     }
 
-    return { slots, emojiMap };
+    return { slots, barEmojiMap };
   }, [lines, blockStart]);
 
   const activeSlot =
@@ -350,7 +353,6 @@ export const BarGrid: FC<RendererProps> = ({
                 {bar ? (
                   bar.mainTokens.map((tok, tIdx) => {
                     const emojiKey = `${lineIndex}:${tok.origIndex}`;
-                    const emoji = blockData.emojiMap.get(emojiKey);
 
                     let wordState = "is-upcoming";
                     if (isActiveRow) {
@@ -382,19 +384,16 @@ export const BarGrid: FC<RendererProps> = ({
                         <span className={`bg-word ${wordState}`}>
                           {tok.text}
                         </span>
-                        {emoji && (
-                          <span
-                            className={`bg-emoji ${wordState}`}
-                            aria-hidden="true"
-                          >
-                            {emoji}
-                          </span>
-                        )}
                       </span>
                     );
                   })
                 ) : (
                   <span className="bg-empty-hint">—</span>
+                )}
+                {isActiveRow && blockData.barEmojiMap.get(lineIndex) && (
+                  <span className="bg-cell-emoji" aria-hidden="true">
+                    {blockData.barEmojiMap.get(lineIndex)}
+                  </span>
                 )}
               </div>
 

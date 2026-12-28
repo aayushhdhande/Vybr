@@ -138,41 +138,72 @@
   transition: opacity 140ms ease-out;
 }
 
-.msg-emoji {
-  display: inline-block;
+/* Restrained iMessage-style corner tapback reaction pill (max 1 per bubble) */
+.msg-tapback {
+  position: absolute;
+  top: -0.46em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.72em;
+  height: 1.72em;
+  padding: 0 0.28em;
+  border-radius: 999px;
+  background: rgba(28, 28, 32, 0.94);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 4px 12px rgba(0, 0, 0, 0.5);
   font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
-  font-size: 0.9em;
+  font-size: 0.44em;
   line-height: 1;
-  margin-left: 0.22em;
-  vertical-align: -0.05em;
-  transform-origin: center bottom;
+  pointer-events: none;
   user-select: none;
+  z-index: 3;
   transition:
-    opacity 160ms ease-out,
-    transform 240ms cubic-bezier(0.2, 1.42, 0.32, 1);
+    opacity 200ms ease-out,
+    transform 220ms cubic-bezier(0.22, 1.32, 0.36, 1);
 }
 
-.msg-emoji--upcoming {
-  opacity: 0.36;
-  transform: scale(0.84);
+.msg-tapback--sent {
+  left: -0.48em;
 }
 
-.msg-emoji--active {
+.msg-tapback--received {
+  right: -0.48em;
+}
+
+.msg-tapback.is-active {
   opacity: 1;
   transform: scale(1);
+  animation: vybrTapbackPop 240ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
 }
 
-.msg-emoji--past {
-  opacity: 0.95;
-  transform: scale(1);
+.msg-tapback.is-past {
+  opacity: 0.78;
+  transform: scale(0.92);
 }
 
-.vybr-msg-bubble--sent .msg-emoji {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+@keyframes vybrTapbackPop {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
-.vybr-msg-bubble--received .msg-emoji {
-  text-shadow: 0 0 6px rgba(255, 255, 255, 0.16);
+.vybr-msg-stage.is-reduced .msg-tapback {
+  animation: none;
+  transition: opacity 140ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-tapback {
+    animation: none;
+    transition: opacity 140ms ease-out;
+  }
 }
 
 .vybr-msg-typing {

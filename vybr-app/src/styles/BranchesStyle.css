@@ -95,9 +95,38 @@
   }
 }
 
+.vybr-branch-symbol {
+  position: absolute;
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  font-variant-emoji: text;
+  font-size: clamp(13px, calc(min(1.4vw, 2.2vh) * var(--vybr-text-scale, 1)), 20px);
+  line-height: 1;
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+  transform: translate(-50%, -50%);
+  animation: vybrBranchSymbolIn 260ms ease-out both;
+}
+
+.vybr-branch-symbol.is-reduced {
+  animation: none;
+}
+
+@keyframes vybrBranchSymbolIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+  to {
+    opacity: 0.5;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vybr-branches-layer,
-  .vybr-branch-halo {
+  .vybr-branch-halo,
+  .vybr-branch-symbol {
     animation: none;
   }
   .vybr-branch-halo {

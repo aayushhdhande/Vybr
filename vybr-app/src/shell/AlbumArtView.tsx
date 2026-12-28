@@ -77,6 +77,11 @@ export const AlbumArtView: FC<AlbumArtViewProps> = ({
   const [controlsDimmed, setControlsDimmed] = useState(false);
   const [isZen, setIsZen] = useState(false);
   const idleTimerRef = useRef<number | null>(null);
+  const coverPointerDownRef = useRef<{
+    x: number;
+    y: number;
+    pointerId: number;
+  } | null>(null);
 
   useEffect(() => {
     setImgFailed(false);
@@ -191,6 +196,31 @@ export const AlbumArtView: FC<AlbumArtViewProps> = ({
         <div
           key={playback.videoId ?? "empty"}
           className="vybr-album-cover-wrap"
+          role="button"
+          aria-label="Return to lyrics"
+          title="Click to return to lyrics"
+          onPointerDown={(e) => {
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+            coverPointerDownRef.current = {
+              x: e.clientX,
+              y: e.clientY,
+              pointerId: e.pointerId,
+            };
+          }}
+          onPointerCancel={() => {
+            coverPointerDownRef.current = null;
+          }}
+          onPointerUp={(e) => {
+            const down = coverPointerDownRef.current;
+            coverPointerDownRef.current = null;
+            if (!down || down.pointerId !== e.pointerId) return;
+            const dist = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+            if (dist < 6) {
+              e.stopPropagation();
+              wakeControls();
+              onReturnToLyrics();
+            }
+          }}
         >
           {hasArt && artworkStyle !== "original" && !canvasCorsFailed ? (
             <CoverArtCanvas

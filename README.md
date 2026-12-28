@@ -34,6 +34,17 @@ Vybr does **not** play audio, record your microphone, or capture your screen. Yo
 
 ---
 
+## What's New in v1.1
+
+- **English Apple Word-Sync Priority:** Prioritizes Apple Music word-synced lyrics (via LyricsPlus mirrors) for English tracks, falling back cleanly to LRCLIB and SimpMusic while preserving Hinglish matching.
+- **Weighted `Auto (Smart)` Picker:** Favors standout styles (`Punchline` at `4.0×`; `Wall`, `Native Design Map`, `Constellations` at `3.0×`; secondary showcase styles at `2.0×`) with 3-track anti-repeat cooldown so styles rotate naturally without repeating back-to-back.
+- **`Punchline` Ad-Lib Duration Fix:** Background/parenthetical/bracketed lyrics (e.g., `(yeah)`, `(don't stop)`) now stay visible for their actual sung `[start, end]` duration instead of fading out after ~0.65–0.72s, with full line-window fallback for line-synced tracks and independent tracking for multiple spans.
+- **Symmetric Album Art Toggle:** Click the album art thumbnail in the Top Dynamic Island to open the Album Art screen (`Original`, `Stitch`, `Microdots`), and click the artwork itself to return straight to lyrics.
+- **Upgraded 3-Tier Emoji & Symbol Engine:** Expanded `iconMap` (4-word phrases, English + Hinglish negation flips, deterministic anti-repeat pools, Windows-safe glyphs, and `getLineContext` / `getLineSymbol` mood symbols) applied cleanly across expressive emoji styles, minimal monochrome-symbol styles, and pure emoji-free styles.
+- **60fps Smoothing Optimizations:** Frame-rate-independent lerp + cached stage width in `FlowRail`, visibility suspension in `Constellations3D`, cached pointer rect in `CoverArtCanvas`, and ambient-phase throttling in `WebStyle`.
+
+---
+
 ## Features
 
 ### Word-by-Word Lyrics Engine & Sync Clock
@@ -198,11 +209,11 @@ vybr/
 
 ## Getting Started
 
-### Option A — Portable Windows Build (`Vybr-v1-Portable`)
+### Option A — Portable Windows Build (`Vybr-v1.1-Portable`)
 
 No installer is required.
 
-1. Download the `Vybr-v1-Portable.zip` archive from this repository's **Releases** section (if available) and extract it to any folder.
+1. Download the `Vybr-v1.1-Portable.zip` archive from this repository's **Releases** section (`v1.1.0`) and extract it to any folder.
 2. Keep `Vybr.exe` and the `dist\` folder together in the same directory and double-click `Vybr.exe`.
    - Requires **Microsoft Edge WebView2 Runtime** (pre-installed on Windows 11 and modern Windows 10).
 3. Complete the one-time browser extension setup below.

@@ -63,6 +63,112 @@ const TIER_LABELS: Record<PacingTier, string> = {
   slow: "Slow",
 };
 
+/**
+ * Curated Smart-mode display priority weights (does NOT affect uniform Random mode):
+ * - Spotlight Hero (4.0x): punchline
+ * - Hero / Showcase (~3.0x): wall, native-map, constellations
+ * - Strong Secondary (~2.0x): flow-rail, cutout, web, native-money, codestyle, silk
+ * - Balanced / Rotation (~1.0x): all remaining registered styles
+ */
+export const SMART_STYLE_WEIGHTS: Readonly<Record<StyleId, number>> = {
+  // Spotlight Hero (4.0x)
+  punchline: 4.0,
+
+  // Hero / Showcase (3.0x)
+  wall: 3.0,
+  "native-map": 3.0,
+  constellations: 3.0,
+
+  // Strong Secondary (2.0x)
+  "flow-rail": 2.0,
+  cutout: 2.0,
+  web: 2.0,
+  "native-money": 2.0,
+  codestyle: 2.0,
+  silk: 2.0,
+
+  // Balanced / Rotation (1.0x baseline)
+  "flow-sheet": 1.0,
+  "bar-grid": 1.0,
+  "kinetic-stack": 1.0,
+  "slot-machine": 1.0,
+  fisheye: 1.0,
+  ship: 1.0,
+  messages: 1.0,
+  branches: 1.0,
+};
+
+const RECENT_HISTORY_MAX = 3;
+// Downweight multipliers for styles seen 2 or 3 tracks ago when a pool is too small
+// to fully exclude the entire recent history (1 track ago is always hard-excluded).
+const RECENT_COOLDOWN_FACTORS: readonly number[] = [0, 0.2, 0.45];
+
+const recentSmartHistory: StyleId[] = [];
+let lastHistoryTrackKey: string | null = null;
+
+function getBaseWeight(styleId: StyleId): number {
+  return SMART_STYLE_WEIGHTS[styleId] ?? 1.0;
+}
+
+function recordRecentSmartPick(trackKey: string, styleId: StyleId): void {
+  if (lastHistoryTrackKey === trackKey && recentSmartHistory.length > 0) {
+    recentSmartHistory[recentSmartHistory.length - 1] = styleId;
+    return;
+  }
+  lastHistoryTrackKey = trackKey;
+  recentSmartHistory.push(styleId);
+  if (recentSmartHistory.length > RECENT_HISTORY_MAX) {
+    recentSmartHistory.splice(0, recentSmartHistory.length - RECENT_HISTORY_MAX);
+  }
+}
+
+function computeEffectiveWeight(
+  styleId: StyleId,
+  cooldownEligible: boolean,
+): number {
+  const base = getBaseWeight(styleId);
+  if (!cooldownEligible || recentSmartHistory.length === 0) {
+    return base;
+  }
+  // Search from most recent backward: index distance 0 = 1 pick ago, 1 = 2 picks ago, 2 = 3 picks ago
+  for (let age = 0; age < recentSmartHistory.length; age += 1) {
+    const idx = recentSmartHistory.length - 1 - age;
+    if (recentSmartHistory[idx] === styleId) {
+      const factor = RECENT_COOLDOWN_FACTORS[age] ?? 1.0;
+      return base * factor;
+    }
+  }
+  return base;
+}
+
+function pickWeightedStyle(
+  pool: readonly StyleId[],
+  seed: number,
+  useCooldownWeights: boolean,
+): StyleId {
+  if (pool.length === 1) return pool[0];
+
+  const weights = pool.map((id) => computeEffectiveWeight(id, useCooldownWeights));
+  let totalWeight = weights.reduce((sum, w) => sum + w, 0);
+
+  // Fallback to base weights if cooldown zeroed out every candidate
+  const effectiveWeights =
+    totalWeight > 0 ? weights : pool.map((id) => getBaseWeight(id));
+  if (totalWeight <= 0) {
+    totalWeight = effectiveWeights.reduce((sum, w) => sum + w, 0);
+  }
+
+  const roll = ((seed >>> 0) % 10000) / 10000 * totalWeight;
+  let cursor = 0;
+  for (let i = 0; i < pool.length; i += 1) {
+    cursor += effectiveWeights[i];
+    if (roll < cursor) {
+      return pool[i];
+    }
+  }
+  return pool[pool.length - 1];
+}
+
 const VALID_STYLE_MAP = new Map<StyleId, string>(
   STYLE_OPTIONS.map((s) => [s.id, s.label]),
 );
@@ -229,9 +335,12 @@ export function analyzeTrackPacing(
 }
 
 /**
- * Deterministically pick the best lyric style for a track based on vocal pacing.
+ * Deterministically pick the best lyric style for a track based on vocal pacing
+ * using curated weighted selection and recent-history anti-repeat cooldown.
  * - Filters tier pool against registered STYLE_OPTIONS IDs.
- * - Avoids repeating previousStyle when the pool has >= 2 options.
+ * - Always excludes previousStyle when the pool has >= 2 options.
+ * - Excludes the last 2–3 recent Smart picks when enough pool options remain,
+ *   or strongly downweights them on smaller pools (e.g., rap-fast / mid).
  * - Slightly favors user's pinned/starred styles when they belong to the matched tier.
  * - Returns null when lyricsData has fewer than 3 vocal lines.
  */
@@ -254,21 +363,36 @@ export function pickSmartStyle(params: {
     return null;
   }
 
+  // Always exclude the immediately preceding style when pool has >= 2 options
   const nonRepeatPool =
     registeredPool.length >= 2
       ? registeredPool.filter((id) => id !== params.previousStyle)
       : registeredPool;
 
-  const pinnedSet = new Set<StyleId>(params.pinnedStyles ?? []);
-  const pinnedOverlap = nonRepeatPool.filter((id) => pinnedSet.has(id));
+  // Exclude recent 2–3 picks completely if at least 2 fresh styles remain;
+  // otherwise keep the nonRepeatPool and apply strong cooldown downweighting.
+  const recentSet = new Set<StyleId>(recentSmartHistory);
+  const freshPool = nonRepeatPool.filter((id) => !recentSet.has(id));
+  const useStrictFreshPool = freshPool.length >= 2;
+  const candidatePool = useStrictFreshPool ? freshPool : nonRepeatPool;
 
-  const seed = hashSeed(params.videoId || params.trackTitle || "vybr-track");
+  const pinnedSet = new Set<StyleId>(params.pinnedStyles ?? []);
+  const pinnedOverlap = candidatePool.filter((id) => pinnedSet.has(id));
+
+  const trackKey = params.videoId || params.trackTitle || "vybr-track";
+  const pinSeed = hashSeed(trackKey);
+  const weightSeed = hashSeed(`${trackKey}::smart-w`);
 
   // Slight preference (~65%) for pinned styles inside the matched pacing tier
-  const usePinned = pinnedOverlap.length > 0 && seed % 100 < 65;
-  const finalPool = usePinned ? pinnedOverlap : nonRepeatPool;
+  const usePinned = pinnedOverlap.length > 0 && pinSeed % 100 < 65;
+  const finalPool = usePinned ? pinnedOverlap : candidatePool;
 
-  const chosenId = finalPool[seed % finalPool.length];
+  const chosenId = pickWeightedStyle(
+    finalPool,
+    weightSeed,
+    !useStrictFreshPool,
+  );
+  recordRecentSmartPick(trackKey, chosenId);
   const chosenLabel = VALID_STYLE_MAP.get(chosenId) ?? chosenId;
 
   return {

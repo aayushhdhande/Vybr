@@ -1,7 +1,13 @@
 import { type FC, useEffect, useRef } from "react";
+import { getLineSymbol } from "../core/iconMap";
 import { resolveStyleFont } from "./fontRegistry";
 import { getSafeAreaInsets, type SafeAreaInsets } from "../core/safeArea";
 import type { RendererProps } from "../types/vybr";
+
+function toMonoSymbol(sym: string | null): string | null {
+  if (!sym) return null;
+  return sym === "⚡" ? "⚡\uFE0E" : sym;
+}
 
 type ViewportTier = "phone-portrait" | "phone-landscape" | "regular";
 
@@ -873,6 +879,7 @@ export const Constellations3D: FC<RendererProps> = (props) => {
     let dustStars: DustStar[] = buildDustStars(propsRef.current.videoId ?? "demo");
     let rawClusters: RawCluster[] = [];
     let lineLookup = new Map<number, LineLookupEntry>();
+    let lineSymbols = new Map<number, string>();
     let placedClusters: PlacedCluster[] = [];
     let placedVideoId: string | null = propsRef.current.videoId;
 
@@ -948,6 +955,12 @@ export const Constellations3D: FC<RendererProps> = (props) => {
       const part = partitionClusters(p.lines, getMaxClusterWords(currentTier));
       rawClusters = part.clusters;
       lineLookup = part.lookup;
+      const nextSyms = new Map<number, string>();
+      for (let i = 0; i < p.lines.length; i += 1) {
+        const sym = toMonoSymbol(getLineSymbol(p.lines[i].text, i));
+        if (sym) nextSyms.set(i, sym);
+      }
+      lineSymbols = nextSyms;
       computePlacedClusters();
     };
 
@@ -1102,6 +1115,7 @@ export const Constellations3D: FC<RendererProps> = (props) => {
       fadeProgress: number, // 0 = fresh, 1 = gone
       isRollover = false,
       rolloverElapsedSec = 0,
+      activeSymbol: string | null = null,
     ) => {
       if (revealedCount <= 0 || layerAlpha <= 0.01) return;
 
@@ -1305,10 +1319,26 @@ export const Constellations3D: FC<RendererProps> = (props) => {
           ctx.fillStyle = `rgba(255, 255, 255, ${textAlpha.toFixed(3)})`;
         }
         ctx.fillText(node.word, drawX, textY);
+
+        // Subtle monochrome mood glyph anchored opposite the active star's label
+        if (k === activeIdx && emph > 0.35 && !isOutgoingFade && activeSymbol) {
+          ctx.save();
+          ctx.font = `400 11px "Segoe UI Symbol", "Segoe UI", sans-serif`;
+          ctx.textBaseline = node.labelPlacement === "above" ? "top" : "bottom";
+          const symY =
+            node.labelPlacement === "above" ? pt.y + 11 : pt.y - 11;
+          ctx.fillStyle = `rgba(255, 255, 255, ${(0.42 * textAlpha).toFixed(3)})`;
+          ctx.fillText(activeSymbol, pt.x, symY);
+          ctx.restore();
+        }
       }
     };
 
     const drawFrame = (nowMs: number) => {
+      if (document.hidden) {
+        rafId = null;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
       lastFrameMs = nowMs;
 
@@ -1563,6 +1593,8 @@ export const Constellations3D: FC<RendererProps> = (props) => {
 
       // 4-6. Active growing constellation cluster
       if (activeCluster && revealedCount > 0) {
+        const activeSym =
+          p.activeLineIndex >= 0 ? lineSymbols.get(p.activeLineIndex) ?? null : null;
         drawClusterLayer(
           activeCluster,
           revealedCount,
@@ -1575,6 +1607,9 @@ export const Constellations3D: FC<RendererProps> = (props) => {
           camBiasY,
           false,
           0,
+          false,
+          0,
+          activeSym,
         );
       }
 
@@ -1596,9 +1631,27 @@ export const Constellations3D: FC<RendererProps> = (props) => {
     };
 
     const wakeLoop = () => {
+      if (document.hidden) {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        return;
+      }
       if (rafId === null) {
         lastFrameMs = performance.now();
         rafId = requestAnimationFrame(drawFrame);
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      } else {
+        wakeLoop();
       }
     };
 
@@ -1612,6 +1665,7 @@ export const Constellations3D: FC<RendererProps> = (props) => {
     resizeObserver.observe(container);
     window.addEventListener("orientationchange", handleViewportChange);
     window.visualViewport?.addEventListener("resize", handleViewportChange);
+    document.addEventListener("visibilitychange", handleVisibility);
 
     let alive = true;
     const onFontsLoaded = () => {
@@ -1639,6 +1693,7 @@ export const Constellations3D: FC<RendererProps> = (props) => {
       resizeObserver.disconnect();
       window.removeEventListener("orientationchange", handleViewportChange);
       window.visualViewport?.removeEventListener("resize", handleViewportChange);
+      document.removeEventListener("visibilitychange", handleVisibility);
       document.fonts?.removeEventListener?.("loadingdone", onFontsLoaded);
     };
   }, []);

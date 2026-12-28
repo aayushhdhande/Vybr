@@ -205,18 +205,37 @@
   --pl-dy: 18px;
 }
 
-.pl-adlib.is-popping {
-  animation: plAdLibBurst 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.pl-adlib.is-active {
+  opacity: 1;
+  transform: rotate(var(--pl-tilt)) translate3d(calc(var(--pl-dx) * 0.35), calc(var(--pl-dy) * 0.35), 0) scale(1.02);
+  animation: plAdLibEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@keyframes plAdLibBurst {
+.pl-adlib.is-exiting {
+  opacity: 0;
+  transform: rotate(var(--pl-tilt)) translate3d(var(--pl-dx), var(--pl-dy), 0) scale(1.12);
+  animation: plAdLibExit 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes plAdLibEnter {
   0% {
     opacity: 0;
     transform: rotate(var(--pl-tilt)) translate3d(0, 8px, 0) scale(0.84);
   }
-  18% {
+  65% {
     opacity: 1;
-    transform: rotate(var(--pl-tilt)) translate3d(calc(var(--pl-dx) * 0.25), calc(var(--pl-dy) * 0.25), 0) scale(1.06);
+    transform: rotate(var(--pl-tilt)) translate3d(calc(var(--pl-dx) * 0.28), calc(var(--pl-dy) * 0.28), 0) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(var(--pl-tilt)) translate3d(calc(var(--pl-dx) * 0.35), calc(var(--pl-dy) * 0.35), 0) scale(1.02);
+  }
+}
+
+@keyframes plAdLibExit {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--pl-tilt)) translate3d(calc(var(--pl-dx) * 0.35), calc(var(--pl-dy) * 0.35), 0) scale(1.02);
   }
   100% {
     opacity: 0;
@@ -226,9 +245,19 @@
 
 /* Pause animations immediately when playback pauses or reduced motion / Eco */
 .pl-stage.is-paused .pl-flash,
-.pl-stage.is-paused .pl-word.is-impact.is-active,
-.pl-stage.is-paused .pl-adlib.is-popping {
+.pl-stage.is-paused .pl-word.is-impact.is-active {
   animation-play-state: paused;
+}
+
+.pl-stage.is-paused .pl-adlib.is-active {
+  animation: none;
+  opacity: 1;
+  transform: rotate(var(--pl-tilt)) translate3d(calc(var(--pl-dx) * 0.35), calc(var(--pl-dy) * 0.35), 0) scale(1.02);
+}
+
+.pl-stage.is-paused .pl-adlib.is-exiting {
+  animation: none;
+  opacity: 0;
 }
 
 .pl-stage.is-reduced .pl-flash {
@@ -241,10 +270,15 @@
   animation: none;
 }
 
-.pl-stage.is-reduced .pl-adlib.is-popping {
+.pl-stage.is-reduced .pl-adlib.is-active {
   animation: none;
   opacity: 0.72;
   transform: rotate(var(--pl-tilt));
+}
+
+.pl-stage.is-reduced .pl-adlib.is-exiting {
+  animation: none;
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

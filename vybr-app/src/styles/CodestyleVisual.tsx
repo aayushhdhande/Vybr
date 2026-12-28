@@ -1,14 +1,18 @@
 import { type CSSProperties, type FC, useEffect, useMemo, useState } from "react";
-import { resolvePhraseEmojis, resolveWordIcon } from "../core/iconMap";
+import { getLineSymbol } from "../core/iconMap";
 import type { RendererProps } from "../types/vybr";
 import { resolveStyleFont } from "./fontRegistry";
 import {
   ensureContrastHex,
   extractWordsSafe,
-  InlineIconSvg,
   usePrefersReducedMotion,
 } from "./styleUtils";
 import "./CodestyleVisual.css";
+
+function toMonoSymbol(sym: string | null): string | null {
+  if (!sym) return null;
+  return sym === "⚡" ? "⚡\uFE0E" : sym;
+}
 
 function resolveCodeFont(userFont: string): string {
   return resolveStyleFont("codestyle", userFont);
@@ -46,16 +50,10 @@ export const CodestyleVisual: FC<RendererProps> = ({
     () => (activeLine ? extractWordsSafe(activeLine) : []),
     [activeLine],
   );
-  const lineEmojis = useMemo<Array<string | null>>(() => {
-    if (!activeLine || words.length === 0) return [];
-    return resolvePhraseEmojis(
-      words.map((w) => ({
-        text: w.text,
-        lineIdx: displayLineIdx,
-        explicitIconKey: w.iconKey,
-      })),
-    );
-  }, [activeLine, displayLineIdx, words]);
+  const lineSymbol = useMemo<string | null>(() => {
+    if (!activeLine) return null;
+    return toMonoSymbol(getLineSymbol(activeLine.text, displayLineIdx));
+  }, [activeLine, displayLineIdx]);
   const hasNativeWords = Boolean(activeLine && activeLine.words.length > 0);
 
   const clampedWordIdx =
@@ -199,11 +197,6 @@ export const CodestyleVisual: FC<RendererProps> = ({
               const textShown = isCurrent
                 ? w.text.slice(0, Math.max(1, typedChars))
                 : w.text;
-              const emoji = lineEmojis[idx] ?? null;
-              const iconId = !emoji ? resolveWordIcon(w.text, w.iconKey) : null;
-              const showIcon =
-                (isPast || (isCurrent && typedChars >= w.text.length)) &&
-                (emoji !== null || iconId !== null);
 
               return (
                 <span
@@ -220,28 +213,6 @@ export const CodestyleVisual: FC<RendererProps> = ({
                   }}
                 >
                   <span>{textShown}</span>
-                  {showIcon && (
-                    <span
-                      className="vybr-codestyle-icon"
-                      style={{
-                        color: isCurrent ? activeColor : secondaryColor,
-                      }}
-                    >
-                      {emoji ? (
-                        <span
-                          style={{
-                            fontFamily: '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif',
-                            fontSize: "0.86em",
-                          }}
-                          aria-hidden="true"
-                        >
-                          {emoji}
-                        </span>
-                      ) : iconId ? (
-                        <InlineIconSvg iconId={iconId} size="0.82em" />
-                      ) : null}
-                    </span>
-                  )}
                   {isCurrent && (
                     <span
                       className={`vybr-codestyle-cursor ${
@@ -262,6 +233,18 @@ export const CodestyleVisual: FC<RendererProps> = ({
                   isPlaying && !reducedMotion ? "is-blinking" : "is-paused"
                 }`}
               />
+            )}
+            {lineSymbol && (
+              <span
+                key={`sym-${videoId ?? "d"}-${displayLineIdx}`}
+                className={`vybr-codestyle-symbol${
+                  settings.lightweightMode || reducedMotion ? " is-reduced" : ""
+                }`}
+                style={{ color: secondaryColor }}
+                aria-hidden="true"
+              >
+                {`// ${lineSymbol}`}
+              </span>
             )}
           </span>
         </div>

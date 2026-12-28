@@ -2,16 +2,13 @@ import {
   type CSSProperties,
   type FC,
   useLayoutEffect,
-  useMemo,
   useRef,
 } from "react";
-import { resolvePhraseEmojis, resolveWordIcon } from "../core/iconMap";
 import type { RendererProps } from "../types/vybr";
 import { resolveStyleFont } from "./fontRegistry";
 import {
   ensureContrastHex,
   extractWordsSafe,
-  InlineIconSvg,
   usePrefersReducedMotion,
 } from "./styleUtils";
 import "./SilkStyle.css";
@@ -47,20 +44,6 @@ export const SilkStyle: FC<RendererProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const spotRef = useRef<HTMLDivElement | null>(null);
   const wordRefs = useRef<Array<HTMLSpanElement | null>>([]);
-
-  const lineEmojisByIdx = useMemo(() => {
-    return lines.map((line, lIdx) => {
-      const ws = extractWordsSafe(line);
-      if (ws.length === 0) return [] as Array<string | null>;
-      return resolvePhraseEmojis(
-        ws.map((w) => ({
-          text: w.text,
-          lineIdx: lIdx,
-          explicitIconKey: w.iconKey,
-        })),
-      );
-    });
-  }, [lines]);
 
   // Deterministic line selection (holds last started line during pauses)
   let displayLineIdx = activeLineIndex;
@@ -184,9 +167,6 @@ export const SilkStyle: FC<RendererProps> = ({
                 ? "is-sung"
                 : "is-upcoming";
 
-            const emoji = lineEmojisByIdx[displayLineIdx]?.[idx] ?? null;
-            const iconId = !emoji ? resolveWordIcon(w.text, w.iconKey) : null;
-
             return (
               <span
                 key={idx}
@@ -196,22 +176,6 @@ export const SilkStyle: FC<RendererProps> = ({
                 className={`vybr-silk-word ${stateClass}`}
               >
                 <span>{w.text}</span>
-                {(emoji || iconId) && (
-                  <span className="vybr-silk-icon" aria-hidden="true">
-                    {emoji ? (
-                      <span
-                        style={{
-                          fontFamily:
-                            '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif',
-                        }}
-                      >
-                        {emoji}
-                      </span>
-                    ) : iconId ? (
-                      <InlineIconSvg iconId={iconId} size="0.82em" />
-                    ) : null}
-                  </span>
-                )}
               </span>
             );
           })}

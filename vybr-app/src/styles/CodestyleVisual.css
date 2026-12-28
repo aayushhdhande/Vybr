@@ -74,13 +74,35 @@
   font-weight: 700;
 }
 
-.vybr-codestyle-icon {
+.vybr-codestyle-symbol {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  vertical-align: -0.1em;
-  transform-origin: center bottom;
-  animation: vybrCodeIconPop 180ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+  align-items: baseline;
+  margin-left: 0.5em;
+  font-size: 0.64em;
+  font-style: italic;
+  font-family: "JetBrains Mono", "Cascadia Code", "Segoe UI Symbol", ui-monospace, monospace;
+  font-variant-emoji: text;
+  letter-spacing: 0.04em;
+  opacity: 0.52;
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+  animation: vybrCodeSymbolFade 220ms ease-out both;
+}
+
+.vybr-codestyle-symbol.is-reduced {
+  animation: none;
+}
+
+@keyframes vybrCodeSymbolFade {
+  from {
+    opacity: 0;
+    transform: translate3d(-4px, 0, 0);
+  }
+  to {
+    opacity: 0.52;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 .vybr-codestyle-cursor {
@@ -129,7 +151,7 @@
   .vybr-codestyle-cursor.is-blinking {
     animation: none;
   }
-  .vybr-codestyle-icon {
+  .vybr-codestyle-symbol {
     animation: none;
   }
 }

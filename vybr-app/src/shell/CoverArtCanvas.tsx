@@ -238,9 +238,11 @@ export const CoverArtCanvas: FC<CoverArtCanvasProps> = ({
     let prevNodePos: { x: number; y: number; r: number; g: number; b: number } | null = null;
 
     const pointer = { x: -9999, y: -9999, active: false };
+    let cachedRect: DOMRect | null = null;
 
     const syncSize = () => {
       const rect = canvas.getBoundingClientRect();
+      cachedRect = rect;
       const nextSize = Math.max(120, Math.round(Math.min(rect.width, rect.height) || 320));
       const nextDpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
       size = nextSize;
@@ -477,11 +479,15 @@ export const CoverArtCanvas: FC<CoverArtCanvasProps> = ({
     wakeRef.current = wake;
 
     const handlePointerMove = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
+      const rect = cachedRect ?? (cachedRect = canvas.getBoundingClientRect());
       pointer.x = e.clientX - rect.left;
       pointer.y = e.clientY - rect.top;
       pointer.active = true;
       wake();
+    };
+    const handlePointerDown = (e: PointerEvent) => {
+      cachedRect = canvas.getBoundingClientRect();
+      handlePointerMove(e);
     };
     const handlePointerLeave = () => {
       pointer.active = false;
@@ -502,7 +508,7 @@ export const CoverArtCanvas: FC<CoverArtCanvasProps> = ({
     });
     ro.observe(canvas);
     canvas.addEventListener("pointermove", handlePointerMove);
-    canvas.addEventListener("pointerdown", handlePointerMove);
+    canvas.addEventListener("pointerdown", handlePointerDown);
     canvas.addEventListener("pointerleave", handlePointerLeave);
     canvas.addEventListener("pointercancel", handlePointerLeave);
     document.addEventListener("visibilitychange", handleVisibility);
@@ -535,7 +541,7 @@ export const CoverArtCanvas: FC<CoverArtCanvasProps> = ({
       wakeRef.current = () => {};
       ro.disconnect();
       canvas.removeEventListener("pointermove", handlePointerMove);
-      canvas.removeEventListener("pointerdown", handlePointerMove);
+      canvas.removeEventListener("pointerdown", handlePointerDown);
       canvas.removeEventListener("pointerleave", handlePointerLeave);
       canvas.removeEventListener("pointercancel", handlePointerLeave);
       document.removeEventListener("visibilitychange", handleVisibility);

@@ -245,7 +245,22 @@ function buildLineCollageData(
     densityScale = Math.min(densityScale, 0.8);
   }
 
-  return { lineIdx, videoId, words, emojis, tiles, densityScale };
+  // Keep at most 1 subtle tilted zine sticker emoji per line (prefer primary accent tile, else last match)
+  let stickerIdx = -1;
+  for (let i = emojis.length - 1; i >= 0; i -= 1) {
+    if (!emojis[i]) continue;
+    if (tiles[i]?.theme === "primary") {
+      stickerIdx = i;
+      break;
+    }
+    if (stickerIdx < 0) stickerIdx = i;
+  }
+  const cappedEmojis: Array<string | null> = new Array(words.length).fill(null);
+  if (stickerIdx >= 0 && emojis[stickerIdx]) {
+    cappedEmojis[stickerIdx] = emojis[stickerIdx];
+  }
+
+  return { lineIdx, videoId, words, emojis: cappedEmojis, tiles, densityScale };
 }
 
 export const CutoutStack: FC<RendererProps> = ({
@@ -415,7 +430,15 @@ export const CutoutStack: FC<RendererProps> = ({
               >
                 {wordText}
                 {data.emojis[wordIdx] && (
-                  <span className="cutout-emoji" aria-hidden="true">
+                  <span
+                    className={`cutout-emoji${isRevealed ? " is-shown" : ""}`}
+                    aria-hidden="true"
+                    style={
+                      {
+                        "--sticker-tilt": `${(wordIdx % 2 === 0 ? 11 : -10)}deg`,
+                      } as CSSProperties
+                    }
+                  >
                     {data.emojis[wordIdx]}
                   </span>
                 )}

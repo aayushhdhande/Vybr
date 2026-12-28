@@ -1,4 +1,5 @@
 import { type CSSProperties, type FC, useMemo } from "react";
+import { getLineContext } from "../core/iconMap";
 import type { RendererProps } from "../types/vybr";
 import { resolveStyleFont } from "./fontRegistry";
 import {
@@ -9,6 +10,11 @@ import {
   usePrefersReducedMotion,
 } from "./styleUtils";
 import "./BranchesStyle.css";
+
+function toMonoSymbol(sym: string | null): string | null {
+  if (!sym) return null;
+  return sym === "⚡" ? "⚡\uFE0E" : sym;
+}
 
 interface BranchNode {
   text: string;
@@ -144,6 +150,13 @@ export const BranchesStyle: FC<RendererProps> = ({
       ),
     [videoId, displayLineIdx, activeSubIdx, activeLine?.text, activeSubWords],
   );
+
+  // Minimal monochrome accent glyph only on strong mood hits (skip neutral/weak lines)
+  const moodSymbol = useMemo<string | null>(() => {
+    if (!activeLine) return null;
+    const ctx = getLineContext(activeLine.text, displayLineIdx);
+    return ctx.score >= 2 ? toMonoSymbol(ctx.symbol) : null;
+  }, [activeLine, displayLineIdx]);
 
   const activeColor = ensureContrastHex(palette.primary);
   const secondaryColor = ensureContrastHex(palette.secondary);
@@ -294,6 +307,26 @@ export const BranchesStyle: FC<RendererProps> = ({
             </span>
           );
         })}
+        {moodSymbol && curve.nodes.length > 0 && (() => {
+          const lastNode = curve.nodes[curve.nodes.length - 1];
+          return (
+            <span
+              className={`vybr-branch-symbol${
+                settings.lightweightMode || reducedMotion ? " is-reduced" : ""
+              }`}
+              style={{
+                left: `calc(${lastNode.x}% + 16px)`,
+                top: lastNode.placeAbove
+                  ? `calc(${lastNode.y}% + 12px)`
+                  : `calc(${lastNode.y}% - 22px)`,
+                color: activeColor,
+              }}
+              aria-hidden="true"
+            >
+              {moodSymbol}
+            </span>
+          );
+        })()}
       </div>
     </div>
   );

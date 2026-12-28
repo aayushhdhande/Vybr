@@ -7,6 +7,9 @@ vybr-app/dist/
 vybr-app/src-tauri/target/
 Vybr-v1-Portable/
 Vybr-v1-Portable.zip
+release/
+*.exe
+*.zip
 
 # OS files
 .DS_Store

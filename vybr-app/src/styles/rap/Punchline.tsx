@@ -12,6 +12,17 @@ import {
 } from "./rapHelpers";
 import "./Punchline.css";
 
+interface AdLibSpan {
+  groupId: number;
+  text: string;
+  startTime: number;
+  endTime: number;
+  side: "tr" | "bl";
+}
+
+const ADLIB_EXIT_FADE_SEC = 0.22;
+const ADLIB_FALLBACK_MAX_SEC = 6.0;
+const LINE_FALLBACK_MAX_SEC = 8.0;
 interface PunchChunk {
   chunkIdx: number;
   tokens: BarToken[];
@@ -64,6 +75,7 @@ function buildChunks(
 }
 
 export const Punchline: FC<RendererProps> = ({
+  videoId,
   lines,
   activeLineIndex,
   activeWordIndex,
@@ -102,13 +114,85 @@ export const Punchline: FC<RendererProps> = ({
       })),
     );
     const emojiByOrig = new Map<number, string>();
-    for (let i = 0; i < bar.mainTokens.length; i += 1) {
+    // Cap to max 1 high-signal emoji per active line/bar: prefer impact word, else last match
+    let chosenIdx = -1;
+    for (let i = bar.mainTokens.length - 1; i >= 0; i -= 1) {
       const emoji = emojiArr[i];
-      if (emoji) emojiByOrig.set(bar.mainTokens[i].origIndex, emoji);
+      if (!emoji) continue;
+      if (impactSet.has(bar.mainTokens[i].origIndex)) {
+        chosenIdx = i;
+        break;
+      }
+      if (chosenIdx < 0) chosenIdx = i;
+    }
+    if (chosenIdx >= 0 && emojiArr[chosenIdx]) {
+      emojiByOrig.set(bar.mainTokens[chosenIdx].origIndex, emojiArr[chosenIdx]!);
     }
     const wordSynced = hasRealWordTimings(line);
     const cornerFlip = hashBar(displayLineIdx, line.text) % 2;
-    return { bar, impactSet, chunks, emojiByOrig, wordSynced, cornerFlip };
+
+    // Resolve each background/bracketed span's real [spanStart, spanEnd] window
+    const nextLineStart =
+      displayLineIdx + 1 < lines.length &&
+      Number.isFinite(lines[displayLineIdx + 1].startTime) &&
+      lines[displayLineIdx + 1].startTime > bar.startTime
+        ? lines[displayLineIdx + 1].startTime
+        : null;
+
+    const lineEnd =
+      Number.isFinite(bar.endTime) && bar.endTime > bar.startTime + 0.05
+        ? nextLineStart !== null && bar.endTime > nextLineStart
+          ? nextLineStart
+          : bar.endTime
+        : nextLineStart !== null
+          ? Math.min(nextLineStart, bar.startTime + LINE_FALLBACK_MAX_SEC)
+          : bar.startTime + 4.0;
+
+    const adLibSpans: AdLibSpan[] = bar.adLibGroups.map((g, i) => {
+      const side: "tr" | "bl" = (cornerFlip + i) % 2 === 0 ? "tr" : "bl";
+
+      if (!wordSynced) {
+        // Line-synced track: hold for the parent line's full sung window
+        return {
+          groupId: g.groupId,
+          text: g.text,
+          startTime: bar.startTime,
+          endTime: lineEnd,
+          side,
+        };
+      }
+
+      const spanStart = Number.isFinite(g.startTime) ? g.startTime : bar.startTime;
+      let spanEnd = g.endTime;
+
+      if (!Number.isFinite(spanEnd) || spanEnd <= spanStart + 0.02) {
+        // Missing or degenerate end timestamp: fall back to next token / line end (capped)
+        const nextTok = bar.tokens.find(
+          (t) =>
+            t.origIndex > g.lastOrigIndex &&
+            Number.isFinite(t.startTime) &&
+            t.startTime > spanStart,
+        );
+        const fallbackEnd = nextTok
+          ? nextTok.startTime
+          : nextLineStart !== null && nextLineStart > spanStart
+            ? nextLineStart
+            : lineEnd > spanStart
+              ? lineEnd
+              : spanStart + 1.0;
+        spanEnd = Math.min(fallbackEnd, spanStart + ADLIB_FALLBACK_MAX_SEC);
+      }
+
+      return {
+        groupId: g.groupId,
+        text: g.text,
+        startTime: spanStart,
+        endTime: spanEnd,
+        side,
+      };
+    });
+
+    return { bar, impactSet, chunks, emojiByOrig, wordSynced, adLibSpans };
   }, [lines, displayLineIdx]);
 
   const fontFamily = resolveStyleFont("punchline", settings.fontFamily);
@@ -118,7 +202,7 @@ export const Punchline: FC<RendererProps> = ({
     return <div className="pl-stage" />;
   }
 
-  const { bar, impactSet, chunks, emojiByOrig, wordSynced, cornerFlip } =
+  const { bar, impactSet, chunks, emojiByOrig, wordSynced, adLibSpans } =
     parsedBar;
   const isActiveLine =
     activeLineIndex >= 0 && activeLineIndex === bar.lineIndex;
@@ -145,20 +229,23 @@ export const Punchline: FC<RendererProps> = ({
     activeWordIndex >= 0 &&
     impactSet.has(activeWordIndex);
 
-  // Determine active ad-lib pop-out group (if any)
-  let poppingAdLib = null;
-  if (bar.adLibGroups.length > 0 && isActiveLine) {
-    for (let i = 0; i < bar.adLibGroups.length; i += 1) {
-      const g = bar.adLibGroups[i];
-      const inWordRange =
-        wordSynced &&
-        activeWordIndex >= g.firstOrigIndex &&
-        activeWordIndex <= g.lastOrigIndex;
-      const inTimeWindow =
-        currentTime >= g.startTime && currentTime <= g.startTime + 0.72;
-      if (inWordRange || inTimeWindow) {
-        poppingAdLib = { group: g, side: (cornerFlip + i) % 2 === 0 ? "tr" : "bl" };
-        break;
+  // Track every background/bracketed span independently from live playback time t
+  const visibleAdLibs: Array<{ span: AdLibSpan; phase: "active" | "exiting" }> = [];
+  if (
+    adLibSpans.length > 0 &&
+    (isActiveLine || activeLineIndex === -1)
+  ) {
+    for (let i = 0; i < adLibSpans.length; i += 1) {
+      const span = adLibSpans[i];
+      if (currentTime >= span.startTime && currentTime <= span.endTime) {
+        visibleAdLibs.push({ span, phase: "active" });
+      } else if (
+        isPlaying &&
+        !isReduced &&
+        currentTime > span.endTime &&
+        currentTime <= span.endTime + ADLIB_EXIT_FADE_SEC
+      ) {
+        visibleAdLibs.push({ span, phase: "exiting" });
       }
     }
   }
@@ -201,15 +288,15 @@ export const Punchline: FC<RendererProps> = ({
 
       {/* Diagonal Hollow-Outline Ad-Lib Pop-Out Layer */}
       <div className="pl-adlib-layer" aria-hidden="true">
-        {poppingAdLib && (
+        {visibleAdLibs.map(({ span, phase }) => (
           <span
-            key={`ad-${bar.lineIndex}-${poppingAdLib.group.groupId}`}
-            className={`pl-adlib pl-adlib--${poppingAdLib.side} is-popping`}
+            key={`ad-${videoId ?? "d"}-${bar.lineIndex}-${span.groupId}`}
+            className={`pl-adlib pl-adlib--${span.side} is-${phase}`}
             style={{ fontFamily }}
           >
-            {poppingAdLib.group.text}
+            {span.text}
           </span>
-        )}
+        ))}
       </div>
 
       {/* Main Kinetic Slam Chunk (Safety Patch #4: stable keys, CSS class transitions only) */}

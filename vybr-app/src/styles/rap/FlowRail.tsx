@@ -69,6 +69,7 @@ export const FlowRail: FC<RendererProps> = ({
   const lastTimeRef = useRef<number>(currentTime);
   const latestTimeRef = useRef<number>(currentTime);
   const lastPerfRef = useRef<number>(0);
+  const stageWidthRef = useRef<number>(0);
   const [barMarkers, setBarMarkers] = useState<number[]>([]);
 
   latestTimeRef.current = currentTime;
@@ -130,8 +131,15 @@ export const FlowRail: FC<RendererProps> = ({
     }
 
     const emojis = resolveTokenEmojis(rawInputs);
+    // Cap to max 1 high-signal emoji per line/bar (last matched non-adlib word)
+    const lastHitByLine = new Map<number, number>();
     for (let i = 0; i < items.length; i += 1) {
-      items[i].emoji = emojis[i] ?? null;
+      if (emojis[i] && !items[i].isAdLib) {
+        lastHitByLine.set(items[i].lineIndex, i);
+      }
+    }
+    for (const anchorIdx of lastHitByLine.values()) {
+      items[anchorIdx].emoji = emojis[anchorIdx] ?? null;
     }
 
     return items;
@@ -198,7 +206,8 @@ export const FlowRail: FC<RendererProps> = ({
   }, []);
 
   const applyTransform = useCallback((offsetPx: number) => {
-    const stageWidth = stageRef.current?.clientWidth ?? window.innerWidth;
+    const stageWidth =
+      stageWidthRef.current > 0 ? stageWidthRef.current : window.innerWidth;
     const playheadX = stageWidth * 0.36;
     const tx = playheadX - offsetPx;
     if (railRef.current) {
@@ -213,6 +222,7 @@ export const FlowRail: FC<RendererProps> = ({
   const measureWords = useCallback(() => {
     const rail = railRef.current;
     const words = railWordsRef.current;
+    stageWidthRef.current = stageRef.current?.clientWidth ?? window.innerWidth;
     if (!rail || words.length === 0) {
       measureRef.current = null;
       return;
@@ -325,6 +335,7 @@ export const FlowRail: FC<RendererProps> = ({
 
     let rafId: number | null = null;
     let cancelled = false;
+    let lastTickMs = performance.now();
 
     const stop = () => {
       if (rafId !== null) {
@@ -338,6 +349,8 @@ export const FlowRail: FC<RendererProps> = ({
         rafId = null;
         return;
       }
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTickMs) / 1000));
+      lastTickMs = now;
       const elapsedSec = Math.max(0, Math.min(0.25, (now - lastPerfRef.current) / 1000));
       const estTime = latestTimeRef.current + elapsedSec;
       const target = computeTargetOffset(estTime);
@@ -346,8 +359,9 @@ export const FlowRail: FC<RendererProps> = ({
         if (prev === null || Math.abs(target - prev) > 420) {
           applyTransform(target);
         } else {
-          // Crisp follow smoothing (never lags behind high-speed chopper rap)
-          const next = prev + (target - prev) * 0.42;
+          // Frame-rate-independent exponential follow (~0.41 at 60Hz, identical feel on 120/144Hz)
+          const alpha = 1 - Math.exp(-32 * dt);
+          const next = prev + (target - prev) * alpha;
           applyTransform(next);
         }
       }
@@ -358,7 +372,9 @@ export const FlowRail: FC<RendererProps> = ({
       if (cancelled || document.visibilityState === "hidden" || rafId !== null) {
         return;
       }
-      lastPerfRef.current = performance.now();
+      const now = performance.now();
+      lastPerfRef.current = now;
+      lastTickMs = now;
       rafId = requestAnimationFrame(tick);
     };
 

@@ -353,6 +353,7 @@ const MINOR_CONNECTOR_WORDS = new Set<string>([
   "tere", "mera", "meri", "mere", "hum", "humara", "humari", "aap", "koi", "kuch", "sab", "yahi",
   "wahi", "yahan", "wahan", "kahan", "jahan", "kyun", "kya", "kaise", "kiya", "kar", "karo", "karta",
   "karti", "raha", "rahi", "rahe", "hua", "hui", "hue", "bas", "hi", "phir", "fir", "agar", "magar",
+  "ek", "do", "bina", "mm", "mmm", "hmm", "hmmm", "ooh", "woah", "whoa", "ay", "aye", "ey",
 ]);
 
 function normalizeEmojiToken(raw: string): string {
@@ -442,11 +443,11 @@ interface EmojiEntry {
 // Tuple: [emoji, tier (2 = vivid/concrete, 1 = softer mood/abstract), keywords[]]
 const EMOJI_GROUPS: ReadonlyArray<[string, 1 | 2, readonly string[]]> = [
   // === 1. Love, Romance, Heartbreak & Devotion ===
-  ["❤️‍🔥", 2, ["heart", "hearts", "passion", "desire", "craving", "dil", "ishq", "pyaar", "pyar", "mohabbat", "muhabbat", "aashiqui", "aashiq", "fitoor", "arzoo"]],
-  ["❤️", 2, ["love", "romance", "romantic", "soulmate", "sweetheart", "darling", "baby", "babe", "honey", "adore", "chahat", "mehboob", "mehbooba", "sanam", "jaan", "jaanam", "jaanu", "piya", "balma", "mahi", "mahiya", "heeriye", "soniye", "channa", "dholna", "sohna", "sohni", "saajan", "sajna", "sajni"]],
+  ["❤️‍🔥", 2, ["heart", "hearts", "passion", "desire", "craving", "dil", "ishq", "pyaar", "pyar", "mohabbat", "muhabbat", "aashiqui", "aashiq", "fitoor", "arzoo", "rishta", "tadap", "chah"]],
+  ["❤️", 2, ["love", "romance", "romantic", "soulmate", "sweetheart", "darling", "baby", "babe", "honey", "adore", "chahat", "mehboob", "mehbooba", "sanam", "jaan", "jaanam", "jaanu", "piya", "balma", "mahi", "mahiya", "heeriye", "soniye", "channa", "dholna", "sohna", "sohni", "saajan", "sajna", "sajni", "saath"]],
   ["💓", 2, ["heartbeat", "pulse", "thump", "dhadkan", "dharkan", "nabz"]],
   ["💔", 2, ["heartbreak", "heartbroken", "broken", "breakup", "betray", "betrayal", "cheat", "cheated", "bewafa", "dhokha", "judaai", "judai", "firaaq", "toota", "tuta", "tootna", "zakhm", "dard", "pain", "hurt", "ache", "bleed", "bleeding", "wound", "bruise", "scar", "scars", "chot"]],
-  ["🫶", 2, ["crush", "blush", "sharm", "haya", "cherish", "devotion", "humsafar", "humnava", "yaar", "yaara"]],
+  ["🫶", 2, ["crush", "blush", "sharm", "haya", "cherish", "devotion", "humsafar", "humnava", "yaar", "yaara", "dost", "yaari"]],
   ["🫂", 2, ["hug", "hugs", "embrace", "cuddle", "gale", "baahon", "hold"]],
   ["💋", 2, ["kiss", "kisses", "kissing", "lips", "lip", "honth", "lab", "smooch", "moan"]],
   ["💍", 2, ["wedding", "bride", "groom", "propose", "married", "marry", "shaadi", "nikah"]],
@@ -459,8 +460,8 @@ const EMOJI_GROUPS: ReadonlyArray<[string, 1 | 2, readonly string[]]> = [
   ["😒", 1, ["jealous", "jealousy", "envy", "envious", "jalan", "bitter"]],
   ["😤", 1, ["angry", "rage", "fury", "furious", "gussa", "junoon", "zid", "zidd", "ziddi"]],
   ["🌀", 2, ["crazy", "mad", "madness", "psycho", "insane", "obsession", "obsessed", "dizzy", "vertigo", "spiral", "chaos", "pagal", "paagal", "deewana", "deewani", "bechain", "bechaini"]],
-  ["🕊️", 2, ["peace", "calm", "zen", "free", "freedom", "sukoon", "sukun", "qaraar", "shanti", "azaadi", "azaad", "dove", "bird", "birds", "parinda", "panchi", "kabootar", "wings", "wing", "pankh", "fly", "flies", "flying", "flight", "udna", "soar", "glide"]],
-  ["🫧", 1, ["soul", "rooh", "mann", "bubble", "bubbles", "float", "floating", "hollow", "empty", "numb", "ehsaas", "jazbaat"]],
+  ["🕊️", 2, ["peace", "calm", "zen", "free", "freedom", "sukoon", "sukun", "qaraar", "shanti", "azaadi", "azaad", "dove", "bird", "birds", "parinda", "panchi", "kabootar", "wings", "wing", "pankh", "fly", "flies", "flying", "flight", "udna", "soar", "glide", "angel", "halo", "farishta", "feather", "feathers"]],
+  ["✨", 1, ["soul", "rooh", "ruuh", "mann", "ehsaas", "jazbaat"]],
   ["🤫", 2, ["whisper", "whispers", "secret", "secrets", "raaz", "hush", "quiet", "silence", "silent", "khamosh", "khamoshi", "chup"]],
   ["🫣", 1, ["shy", "nervous", "sharam"]],
   ["🔥", 2, ["lust", "fire", "flame", "flames", "blaze", "burn", "burning", "embers", "inferno", "heat", "hot", "garam", "aag", "shola", "chingaari", "angaare", "jalna", "jale", "lit", "torch", "lava", "volcano", "wildfire"]],
@@ -473,8 +474,7 @@ const EMOJI_GROUPS: ReadonlyArray<[string, 1 | 2, readonly string[]]> = [
   ["🩸", 2, ["blood", "bloody", "crimson", "scarlet", "khoon", "vein", "veins"]],
   ["🧛", 2, ["vampire", "dracula"]],
   ["😈", 2, ["devil", "demon", "satan", "evil", "wicked", "sin", "sinner", "cursed", "hell", "shaitaan", "shaitan", "menace"]],
-  ["🪽", 2, ["angel", "halo", "farishta", "feather", "feathers"]],
-  ["👻", 2, ["ghost", "phantom", "haunt", "haunted", "spirit", "poltergeist", "bhoot", "saaya", "saya", "parchhai"]],
+  ["👻", 2, ["ghost", "phantom", "haunt", "haunted", "spirit", "poltergeist", "bhoot", "saaya", "saya", "parchhai", "parchaai"]],
   ["💀", 2, ["skull", "skeleton", "bone", "bones", "dead", "death", "die", "dying", "funeral", "maut", "kafan"]],
   ["⚰️", 2, ["coffin", "grave", "graveyard", "tomb", "qabr", "chita"]],
   ["🪦", 2, ["cemetery", "headstone", "epitaph"]],
@@ -515,19 +515,19 @@ const EMOJI_GROUPS: ReadonlyArray<[string, 1 | 2, readonly string[]]> = [
   ["🔥", 2, ["rebel", "outlaw", "wanted", "kill", "killer", "murder", "assassin", "qatl", "qaatil"]],
 
   // === 3. Hip-Hop, Pop, Flex, Fame, Luxury & Nightlife ===
-  ["👑", 2, ["crown", "king", "queen", "prince", "princess", "royal", "throne", "empire", "dynasty", "boss", "legend", "reign", "raja", "rani", "badshah", "shah", "sartaaj", "taaj", "sikandar", "nawab"]],
+  ["👑", 2, ["crown", "king", "queen", "prince", "princess", "royal", "throne", "empire", "dynasty", "boss", "legend", "reign", "raja", "rani", "badshah", "shah", "sartaaj", "taaj", "sikandar", "nawab", "legacy"]],
   ["🐐", 2, ["goat", "greatest"]],
   ["📸", 2, ["famous", "fame", "celebrity", "paparazzi", "camera", "flash", "pose", "photo", "picture", "polaroid", "spotlight", "tasveer"]],
-  ["🎬", 2, ["movie", "cinema", "film", "director", "scene", "stage", "show", "redcarpet", "runway", "parda"]],
+  ["🎬", 2, ["movie", "cinema", "film", "director", "scene", "stage", "show", "arena", "redcarpet", "runway", "parda"]],
   ["👗", 2, ["fashion", "vogue", "dress", "gown", "lehenga", "dupatta", "style", "diva"]],
   ["💅", 2, ["baddie", "slaying", "slay", "nakhra", "nakhre", "ada", "adayein"]],
   ["😎", 2, ["swag", "drip", "cool", "chill", "shades", "sunglasses", "chashma", "tashan", "iconic", "bold"]],
-  ["🏆", 2, ["trophy", "champion", "champ", "winner", "win", "winning", "victory", "undefeated", "medal", "jeet", "rutba", "shaan", "proud"]],
-  ["💸", 2, ["money", "cash", "dollar", "dollars", "bills", "bands", "racks", "bank", "vault", "rich", "wealth", "wealthy", "millionaire", "billionaire", "paisa", "paise", "daulat", "rupaiya", "paid", "spend", "luxury"]],
+  ["🏆", 2, ["trophy", "champion", "champ", "winner", "win", "winning", "victory", "undefeated", "medal", "jeet", "rutba", "shaan", "proud", "comeback"]],
+  ["💸", 2, ["money", "cash", "dollar", "dollars", "bills", "bands", "racks", "stacks", "check", "bank", "vault", "rich", "wealth", "wealthy", "millionaire", "billionaire", "paisa", "paise", "daulat", "rupaiya", "paid", "spend", "luxury", "grind", "hustle"]],
   ["🪙", 2, ["coin", "coins", "gold", "golden", "sona", "silver", "chaandi", "platinum"]],
   ["💎", 2, ["diamond", "diamonds", "jewel", "jewels", "ruby", "emerald", "pearl", "treasure", "heera", "moti", "chamak", "shine", "shining", "sparkle", "glitter", "dazzle", "crystal", "iced", "jalwa"]],
-  ["⌚", 2, ["rolex", "watch", "wristwatch", "timepiece", "ghadi"]],
-  ["💯", 2, ["100", "hundred", "real", "asli", "facts", "score", "clutch"]],
+  ["⌚", 2, ["rolex", "rollie", "watch", "wristwatch", "timepiece", "ghadi"]],
+  ["💯", 2, ["100", "hundred", "real", "asli", "facts", "score", "clutch", "cap", "opps"]],
   ["🎰", 2, ["jackpot", "casino"]],
   ["🃏", 2, ["poker", "card", "cards", "ace", "spade", "trump", "joker", "baazi"]],
   ["♟️", 2, ["chess", "checkmate", "pawn", "knight", "shatranj", "strategy", "puppet"]],
@@ -591,8 +591,7 @@ const EMOJI_GROUPS: ReadonlyArray<[string, 1 | 2, readonly string[]]> = [
   ["🏝️", 2, ["island", "islands", "tropical", "paradise"]],
   ["💧", 2, ["drop", "drops", "droplet", "wet", "raindrop", "raindrops", "melt", "melting", "pighalna"]],
   ["🌹", 2, ["rose", "roses", "gulaab", "gulab", "thorn", "thorns", "kaante"]],
-  ["🪷", 2, ["lotus", "kamal"]],
-  ["🌸", 2, ["flower", "flowers", "blossom", "bloom", "blooming", "petal", "petals", "lily", "tulip", "daisy", "garden", "spring", "phool", "kali", "chaman", "bagh", "bahaar"]],
+  ["🌸", 2, ["flower", "flowers", "blossom", "bloom", "blooming", "petal", "petals", "lily", "tulip", "daisy", "garden", "spring", "phool", "kali", "chaman", "bagh", "bahaar", "lotus", "kamal"]],
   ["🌻", 2, ["sunflower", "sunflowers"]],
   ["🌿", 2, ["vine", "vines", "herb", "nature", "green", "mitti"]],
   ["🐝", 2, ["bee", "bees", "honeybee", "buzz", "hive"]],
@@ -616,7 +615,7 @@ const EMOJI_GROUPS: ReadonlyArray<[string, 1 | 2, readonly string[]]> = [
   ["🎵", 2, ["koyal", "nightingale"]],
 
   // === 5. Travel, Vehicles, City, Architecture & Objects ===
-  ["🏎️", 2, ["car", "cars", "whip", "coupe", "sedan", "lamborghini", "ferrari", "porsche", "benz", "mercedes", "bmw", "jeep", "drive", "driving", "drove", "ride", "riding", "race", "racing", "drift", "turbo", "nitro", "engine", "gaadi", "gadi", "motor", "fast", "wheel", "wheels", "tire", "pedal", "brake"]],
+  ["🏎️", 2, ["car", "cars", "whip", "coupe", "foreign", "sedan", "lamborghini", "ferrari", "porsche", "benz", "mercedes", "bmw", "jeep", "drive", "driving", "drove", "ride", "riding", "race", "racing", "drift", "turbo", "nitro", "engine", "gaadi", "gadi", "motor", "fast", "wheel", "wheels", "tire", "pedal", "brake"]],
   ["🚚", 2, ["truck", "trucks"]],
   ["🏍️", 2, ["bike", "motorcycle", "scooter"]],
   ["🛹", 2, ["skateboard", "skate"]],
@@ -650,7 +649,7 @@ const EMOJI_GROUPS: ReadonlyArray<[string, 1 | 2, readonly string[]]> = [
   ["📱", 2, ["phone", "cellphone", "call", "calling", "text", "texting", "message", "messages", "chat", "screen", "ring", "ringing"]],
   ["✉️", 2, ["letter", "letters", "envelope", "email", "postcard", "stamp", "khat", "chithi", "note", "story", "kahaani", "kahani"]],
   ["📖", 2, ["book", "books", "page", "pages", "diary", "journal", "kitaab", "panna", "panne", "chapter"]],
-  ["✍️", 2, ["pen", "pencil", "ink", "write", "writing", "kalam", "syahi", "lyrics", "verse", "chorus"]],
+  ["✍️", 2, ["pen", "pencil", "ink", "write", "writing", "kalam", "syahi", "lyrics", "verse", "chorus", "bars", "flow", "studio", "shikar", "talaash", "shayar"]],
   ["🎨", 2, ["paint", "painting", "brush", "canvas", "art", "artist", "colors"]],
   ["🎟️", 2, ["ticket", "tickets", "pass", "vip"]],
   ["📺", 2, ["tv", "television", "broadcast"]],
@@ -666,7 +665,7 @@ const EMOJI_GROUPS: ReadonlyArray<[string, 1 | 2, readonly string[]]> = [
   ["🥁", 2, ["drum", "drums", "beat", "beats", "rhythm", "dhol", "tabla", "taal"]],
   ["🎺", 2, ["trumpet", "horn", "brass", "shehnai"]],
   ["🎷", 2, ["sax", "saxophone", "jazz"]],
-  ["🪈", 2, ["flute", "baansuri", "bansuri"]],
+  ["🎶", 2, ["flute", "baansuri", "bansuri", "echo", "echoes"]],
   ["🎵", 2, ["music", "song", "songs", "melody", "tune", "gaana", "gana", "geet", "dhun", "sangeet", "sargam", "sur", "saaz", "sitar"]],
   ["🔐", 2, ["key", "keys", "lock", "locked", "padlock", "safe", "taala", "chaabi"]],
   ["🎁", 2, ["gift", "gifts", "present", "ribbon", "box"]],
@@ -709,13 +708,13 @@ const EMOJI_GROUPS: ReadonlyArray<[string, 1 | 2, readonly string[]]> = [
   ["⏪", 1, ["rewind", "backwards"]],
   ["⏩", 1, ["fastforward", "ahead"]],
   ["💎", 1, ["truth", "honest", "sach", "pure"]],
-  ["✨", 1, ["chehra", "mukhda", "zulf", "zulfein", "maatha", "goosebumps", "skin", "ribs", "spine", "chest", "rise", "ascend", "bloom", "slow", "warm", "soft", "bright", "monochrome", "zero", "million", "billion", "shunya", "sau", "hazaar", "laakh", "karod", "anxious", "calm", "yawn", "smile", "happy", "pout", "frown", "smirk", "breeze", "seek", "trip", "drop", "slip", "heavy", "noisy", "real", "fake", "nakli", "bikharna", "judna", "chamakna", "tairna"]],
-  ["🔥", 1, ["intensity", "intense", "bold", "hot"]],
+  ["✨", 1, ["chehra", "mukhda", "zulf", "zulfein", "maatha", "goosebumps", "skin", "ribs", "spine", "chest", "rise", "ascend", "monochrome", "shunya", "sau", "hazaar", "laakh", "karod", "pout", "frown", "smirk", "seek", "trip", "slip", "nakli", "bikharna", "judna", "chamakna", "hollow", "empty", "numb", "float", "floating", "bubble", "bubbles"]],
+  ["🔥", 1, ["intensity", "intense"]],
   ["🖤", 1, ["black", "kaala", "kala"]],
   ["🤍", 1, ["white", "safed"]],
   ["💙", 1, ["blue", "neela"]],
   ["🌹", 1, ["red", "laal", "lal"]],
-  ["🥶", 1, ["cold", "shiver"]],
+  ["🥶", 1, ["shiver"]],
 ];
 
 const KEYWORD_TO_ENTRY = new Map<string, EmojiEntry>();
@@ -913,8 +912,54 @@ const RAW_PHRASES: ReadonlyArray<[string, string, ("last" | "first")?]> = [
   ["shut up", "🤐"],
   ["wake up", "⏰"],
   ["glow up", "✨"],
-  ["level up", "⬆️"],
-  ["no cap", "🧢"],
+  ["level up", "📈"],
+  ["boss up", "👑"],
+  ["big boss", "👑"],
+  ["heavy crown", "👑"],
+  ["run it up", "💸"],
+  ["paid in full", "💰"],
+  ["diamond chain", "💎"],
+  ["stage light", "🔦"],
+  ["stage lights", "🔦"],
+  ["crowd goes wild", "🙌"],
+  ["mic drop", "🎤"],
+  ["cold world", "🥶"],
+  ["back against the wall", "🧱"],
+  ["made it out", "🚀"],
+  ["paisa paisa", "💵"],
+  ["apna time", "⏰"],
+  ["no cap", "💯"],
+  ["no sleep", "😵‍💫"],
+  ["no love", "🖤"],
+  ["no tears", "🫡"],
+  ["never cry", "🫡"],
+  ["not alone", "🤝"],
+  ["no fear", "🦁"],
+  ["never scared", "🦁"],
+  ["bina darr", "⚡"],
+  ["pyaar nahi", "💔"],
+  ["pyar nahi", "💔"],
+  ["falling out", "🍂"],
+  ["miss you", "🥹"],
+  ["hold me", "🫂"],
+  ["walk away", "🚶"],
+  ["3 am", "🕛"],
+  ["2 am", "🕛"],
+  ["good old days", "🎞️"],
+  ["raat bhar", "🌌"],
+  ["subah tak", "🌅"],
+  ["waqt badal", "⌛"],
+  ["thunder storm", "⛈️"],
+  ["sun goes down", "🌇"],
+  ["rise up", "🌅"],
+  ["drowning in", "🌊"],
+  ["smoke and mirrors", "🪞"],
+  ["up in smoke", "💨"],
+  ["dil toot", "💔"],
+  ["yaad aaye", "💭"],
+  ["teri yaad", "💭"],
+  ["pyaar hua", "❤️‍🔥"],
+  ["pyar hua", "❤️‍🔥"],
   ["main character", "🎬"],
   ["holy water", "💧"],
   ["heart attack", "🫀"],
@@ -1002,6 +1047,317 @@ const RAW_PHRASES: ReadonlyArray<[string, string, ("last" | "first")?]> = [
 const PHRASE_TO_EMOJI = new Map<string, PhraseRule>();
 for (const [phrase, emoji, anchor] of RAW_PHRASES) {
   PHRASE_TO_EMOJI.set(phrase, { emoji, anchor: anchor ?? "last" });
+}
+
+// === Lightweight Negation & Context-Flip Engine ===
+const NEGATION_MARKERS = new Set<string>([
+  "no",
+  "not",
+  "never",
+  "ain't",
+  "aint",
+  "without",
+  "don't",
+  "dont",
+  "can't",
+  "cant",
+  "won't",
+  "wont",
+  "zero",
+  "nahi",
+  "nahin",
+  "na",
+  "mat",
+  "bina",
+  "khatam",
+]);
+
+const HINGLISH_POST_NEGATIONS = new Set<string>([
+  "nahi",
+  "nahin",
+  "mat",
+  "khatam",
+]);
+
+const NEGATION_FLIPS = new Map<string, string>([
+  ["love", "🖤"],
+  ["pyaar", "💔"],
+  ["pyar", "💔"],
+  ["ishq", "💔"],
+  ["mohabbat", "💔"],
+  ["heart", "🧊"],
+  ["dil", "💔"],
+  ["sleep", "😵‍💫"],
+  ["neend", "😵‍💫"],
+  ["nap", "😵‍💫"],
+  ["tear", "🫡"],
+  ["tears", "🫡"],
+  ["cry", "💪"],
+  ["crying", "💪"],
+  ["weep", "💪"],
+  ["aansu", "🫡"],
+  ["rona", "💪"],
+  ["roya", "💪"],
+  ["alone", "🤝"],
+  ["lonely", "🤝"],
+  ["akela", "🤝"],
+  ["tanha", "🤝"],
+  ["fear", "🦁"],
+  ["scared", "🦁"],
+  ["afraid", "🦁"],
+  ["terror", "🦁"],
+  ["darr", "⚡"],
+  ["dar", "⚡"],
+  ["khauf", "⚡"],
+  ["cap", "💯"],
+  ["lie", "💯"],
+  ["lies", "💯"],
+  ["jhooth", "💯"],
+  ["jhoot", "💯"],
+  ["pain", "💪"],
+  ["dard", "💪"],
+  ["hurt", "💪"],
+  ["zakhm", "🩹"],
+  ["trust", "🥀"],
+  ["hope", "🥀"],
+  ["faith", "🥀"],
+  ["bharosa", "🥀"],
+  ["wafa", "🥀"],
+  ["time", "⏳"],
+  ["waqt", "⏳"],
+  ["stop", "🚀"],
+  ["stopping", "🚀"],
+  ["ruk", "🚀"],
+  ["doubt", "💯"],
+  ["shak", "💯"],
+  ["regret", "🔥"],
+  ["regrets", "🔥"],
+  ["afsos", "🔥"],
+  ["mercy", "⚡"],
+  ["limit", "♾️"],
+  ["limits", "♾️"],
+  ["worry", "😎"],
+  ["worries", "😎"],
+  ["fikr", "😎"],
+  ["rush", "🧊"],
+]);
+
+function checkNegationFlip(
+  normTokens: string[],
+  items: PhraseEmojiInput[],
+  index: number,
+): string | null {
+  const tok = normTokens[index];
+  const flipped = NEGATION_FLIPS.get(tok);
+  if (!flipped) return null;
+
+  const lineIdx = items[index].lineIdx;
+
+  // Check preceding 1–2 tokens on the same line (English + Hinglish "bina darr")
+  for (let back = 1; back <= 2; back += 1) {
+    const j = index - back;
+    if (j < 0 || items[j].lineIdx !== lineIdx) break;
+    const prevTok = normTokens[j];
+    if (NEGATION_MARKERS.has(prevTok)) {
+      return flipped;
+    }
+  }
+
+  // Check immediate next token for Hinglish post-negation ("pyaar nahi", "darr nahi")
+  const nextIdx = index + 1;
+  if (
+    nextIdx < normTokens.length &&
+    items[nextIdx].lineIdx === lineIdx &&
+    HINGLISH_POST_NEGATIONS.has(normTokens[nextIdx])
+  ) {
+    return flipped;
+  }
+
+  return null;
+}
+
+// === Deterministic Anti-Repeat Variant Pools (Windows Segoe UI Emoji safe) ===
+const EMOJI_VARIANTS = new Map<string, readonly string[]>([
+  ["💸", ["💸", "💵", "💰"]],
+  ["🌃", ["🌃", "🌆", "🌌"]],
+  ["💔", ["💔", "🥀", "🖤"]],
+  ["✨", ["✨", "💫", "🌟"]],
+  ["👑", ["👑", "🏆", "💎"]],
+  ["🌊", ["🌊", "💧"]],
+  ["❤️‍🔥", ["❤️‍🔥", "❤️", "💘"]],
+  ["🌙", ["🌙", "🌕", "🌠"]],
+  ["🔥", ["🔥", "⚡", "💥"]],
+]);
+
+function pickAntiRepeatEmoji(
+  primary: string,
+  lineIdx: number,
+  tokenIdx: number,
+  recentEmitted: readonly string[],
+): string {
+  const variants = EMOJI_VARIANTS.get(primary);
+  if (!variants || variants.length < 2) return primary;
+  const recentlyUsed = recentEmitted.includes(primary);
+  if (!recentlyUsed) return primary;
+
+  const start = Math.abs(lineIdx * 31 + tokenIdx * 17) % variants.length;
+  for (let step = 0; step < variants.length; step += 1) {
+    const candidate = variants[(start + step) % variants.length];
+    if (!recentEmitted.includes(candidate)) {
+      return candidate;
+    }
+  }
+  return variants[start];
+}
+
+// === Line-Level Mood Fallback & Minimal Symbols Layer ===
+export type MoodCategory =
+  | "hype"
+  | "heartbreak"
+  | "love"
+  | "night"
+  | "reflective"
+  | "flex"
+  | "urgent"
+  | "chill"
+  | "neutral";
+
+export interface LineContextResult {
+  mood: MoodCategory;
+  emoji: string | null;
+  symbol: string | null;
+  score: number;
+}
+
+export const MOOD_SYMBOLS: Readonly<
+  Record<Exclude<MoodCategory, "neutral">, readonly string[]>
+> = {
+  hype: ["⚡", "▲", "↗"],
+  heartbreak: ["✕", "↘", "※"],
+  love: ["◈", "⟡", "∞"],
+  night: ["☽", "✦", "•"],
+  reflective: ["※", "—", "∞"],
+  flex: ["❖", "▲", "✦"],
+  urgent: ["⚡", "▲", "▼"],
+  chill: ["♪", "♫", "•"],
+};
+
+const MOOD_DEFAULT_EMOJIS: Readonly<
+  Record<Exclude<MoodCategory, "neutral">, readonly string[]>
+> = {
+  hype: ["🔥", "⚡", "💥"],
+  heartbreak: ["💔", "🥀", "😢"],
+  love: ["❤️", "💘", "🌹"],
+  night: ["🌙", "🌃", "🌌"],
+  reflective: ["💭", "⏳", "🪞"],
+  flex: ["👑", "💎", "💸"],
+  urgent: ["⏳", "🚨", "⚡"],
+  chill: ["☁️", "🎧", "🍃"],
+};
+
+const MOOD_KEYWORDS: ReadonlyArray<
+  [Exclude<MoodCategory, "neutral">, readonly string[]]
+> = [
+  ["hype", ["fire", "burn", "wild", "riot", "crowd", "jump", "loud", "bass", "energy", "rage", "boom", "blast", "aag", "josh", "dhamaka", "toofan", "shor"]],
+  ["heartbreak", ["broken", "cry", "tears", "hurt", "pain", "bleed", "alone", "lonely", "fade", "goodbye", "miss", "empty", "dard", "aansu", "rona", "tanha", "judaa", "judaai", "bewafa", "dhokha", "zakhm", "gham", "alvida", "doori"]],
+  ["love", ["love", "heart", "kiss", "hold", "sweet", "forever", "soulmate", "baby", "darling", "pyaar", "pyar", "ishq", "dil", "mohabbat", "saath", "sanam", "jaan", "dhadkan", "mehboob"]],
+  ["night", ["night", "midnight", "moon", "stars", "dark", "shadow", "neon", "city", "sleep", "dream", "raat", "chaand", "taare", "andhera", "shaam", "khwaab", "sapna"]],
+  ["reflective", ["time", "memory", "memories", "mirror", "echo", "silence", "ghost", "wonder", "remember", "forget", "mind", "soul", "waqt", "yaad", "khamoshi", "aaina", "kismat", "safar", "manzil", "soch"]],
+  ["flex", ["crown", "king", "boss", "goat", "legend", "cash", "racks", "money", "gold", "diamond", "drip", "whip", "foreign", "penthouse", "trophy", "win", "paid", "paisa", "daulat", "heera", "shaan", "badshah"]],
+  ["urgent", ["run", "fast", "race", "hurry", "clock", "now", "quick", "escape", "chase", "sprint", "siren", "alarm", "bhaag", "jaldi", "tez", "khatra"]],
+  ["chill", ["calm", "peace", "slow", "breeze", "smooth", "float", "drift", "ocean", "wave", "rain", "soft", "sukoon", "hawa", "baarish", "dheere", "shaant"]],
+];
+
+const KEYWORD_TO_MOODS = new Map<string, Array<Exclude<MoodCategory, "neutral">>>();
+for (const [mood, words] of MOOD_KEYWORDS) {
+  for (const w of words) {
+    const existing = KEYWORD_TO_MOODS.get(w);
+    if (existing) existing.push(mood);
+    else KEYWORD_TO_MOODS.set(w, [mood]);
+  }
+}
+
+/**
+ * Classifies a lyric line's mood, returning a subtle contextual emoji and
+ * minimal editorial symbol. Returns `neutral` with `null` emoji/symbol on
+ * bland filler lines (`"yeah"`, `"uh oh"`, `"mm"`).
+ */
+export function getLineContext(lineText: string, lineIndex = 0): LineContextResult {
+  const trimmed = (lineText || "").trim();
+  if (!trimmed) {
+    return { mood: "neutral", emoji: null, symbol: null, score: 0 };
+  }
+
+  const rawWords = trimmed.split(/\s+/).filter(Boolean);
+  const normWords = rawWords.map((w) => normalizeEmojiToken(w)).filter(Boolean);
+  const nonFiller = normWords.filter((w) => !MINOR_CONNECTOR_WORDS.has(w));
+  if (nonFiller.length === 0) {
+    return { mood: "neutral", emoji: null, symbol: null, score: 0 };
+  }
+
+  const scores = new Map<Exclude<MoodCategory, "neutral">, number>();
+  const bump = (mood: Exclude<MoodCategory, "neutral">, pts: number) => {
+    scores.set(mood, (scores.get(mood) ?? 0) + pts);
+  };
+
+  for (const tok of nonFiller) {
+    const moods = KEYWORD_TO_MOODS.get(tok);
+    if (!moods) continue;
+    for (const m of moods) bump(m, 2);
+  }
+
+  // Punctuation & casing cues (gentle nudges only — never spam filler lines)
+  const hasExclamation = trimmed.includes("!");
+  const hasQuestion = trimmed.includes("?");
+  const hasEllipsis = trimmed.includes("...") || trimmed.includes("…");
+  const hasAllCapsWord = rawWords.some((w) => {
+    const alpha = w.replace(/[^a-zA-Z]/g, "");
+    return alpha.length >= 3 && alpha === alpha.toUpperCase();
+  });
+
+  if (scores.size > 0) {
+    if (hasExclamation) bump("hype", 1);
+    if (hasQuestion) bump("reflective", 1);
+    if (hasEllipsis) bump("reflective", 1);
+    if (hasAllCapsWord) bump("hype", 1);
+  } else {
+    // Only emit a mood on strong punctuation cue if >= 3 substantive words exist
+    if (nonFiller.length >= 3 && hasExclamation) bump("hype", 1);
+    else if (nonFiller.length >= 3 && hasQuestion) bump("reflective", 1);
+    else if (nonFiller.length >= 3 && hasEllipsis) bump("reflective", 1);
+  }
+
+  let bestMood: Exclude<MoodCategory, "neutral"> | null = null;
+  let bestScore = 0;
+  for (const [mood, s] of scores.entries()) {
+    if (s > bestScore) {
+      bestScore = s;
+      bestMood = mood;
+    }
+  }
+
+  if (!bestMood || bestScore <= 0) {
+    return { mood: "neutral", emoji: null, symbol: null, score: 0 };
+  }
+
+  const emojiPool = MOOD_DEFAULT_EMOJIS[bestMood];
+  const symPool = MOOD_SYMBOLS[bestMood];
+  const seed = Math.abs(lineIndex * 13 + trimmed.length);
+
+  return {
+    mood: bestMood,
+    emoji: emojiPool[seed % emojiPool.length],
+    symbol: symPool[seed % symPool.length],
+    score: bestScore,
+  };
+}
+
+/**
+ * Returns a minimal monochrome symbol (`✦`, `⚡`, `◈`, `∞`, `☽`, `❖`, etc.)
+ * aligned with the line's detected mood, or `null` for neutral filler lines.
+ */
+export function getLineSymbol(lineText: string, lineIndex = 0): string | null {
+  return getLineContext(lineText, lineIndex).symbol;
 }
 
 // === Neighbor-Word Contextual Disambiguator (±4 words, same lineIdx) ===
@@ -1284,12 +1640,43 @@ export function resolvePhraseEmojis(items: PhraseEmojiInput[]): Array<string | n
     }
   }
 
-  // Pass 1b: Same-line multi-word phrase matches (trigrams first, then bigrams)
+  // Pass 1b: Same-line multi-word phrase matches (4-grams -> trigrams -> bigrams)
   for (let i = 0; i < n; i += 1) {
     if (consumed[i]) continue;
     const lineIdx = items[i].lineIdx;
 
     let matched = false;
+    // Try 4-gram (e.g., "running out of time", "back against the wall")
+    if (
+      i + 3 < n &&
+      !consumed[i + 1] &&
+      !consumed[i + 2] &&
+      !consumed[i + 3] &&
+      items[i + 1].lineIdx === lineIdx &&
+      items[i + 2].lineIdx === lineIdx &&
+      items[i + 3].lineIdx === lineIdx &&
+      normTokens[i] &&
+      normTokens[i + 1] &&
+      normTokens[i + 2] &&
+      normTokens[i + 3]
+    ) {
+      const quadgram = `${normTokens[i]} ${normTokens[i + 1]} ${normTokens[i + 2]} ${normTokens[i + 3]}`;
+      const rule = PHRASE_TO_EMOJI.get(quadgram);
+      if (rule) {
+        const anchorIdx = rule.anchor === "first" ? i : i + 3;
+        if (!candidates[anchorIdx]?.isExplicit) {
+          candidates[anchorIdx] = { emoji: rule.emoji, tier: 3, isExplicit: false };
+        }
+        consumed[i] = true;
+        consumed[i + 1] = true;
+        consumed[i + 2] = true;
+        consumed[i + 3] = true;
+        matched = true;
+      }
+    }
+
+    if (matched) continue;
+
     // Try trigram
     if (
       i + 2 < n &&
@@ -1338,11 +1725,17 @@ export function resolvePhraseEmojis(items: PhraseEmojiInput[]): Array<string | n
     }
   }
 
-  // Pass 2: Contextual disambiguation + expanded single-word dictionary
+  // Pass 2: Negation context-flip -> neighbor-word disambiguation -> dictionary
   for (let i = 0; i < n; i += 1) {
     if (candidates[i] || consumed[i]) continue;
     const tok = normTokens[i];
     if (!tok || MINOR_CONNECTOR_WORDS.has(tok)) continue;
+
+    const negatedEmoji = checkNegationFlip(normTokens, items, i);
+    if (negatedEmoji) {
+      candidates[i] = { emoji: negatedEmoji, tier: 3, isExplicit: false };
+      continue;
+    }
 
     const contextEmoji = disambiguateByContext(normTokens, items, i);
     if (contextEmoji) {
@@ -1356,22 +1749,41 @@ export function resolvePhraseEmojis(items: PhraseEmojiInput[]): Array<string | n
     }
   }
 
-  // Pass 3: Smart visual pacing & anti-clutter guard
+  // Pass 3: Smart visual pacing, deterministic anti-repeat variants & anti-clutter guard
   const output: Array<string | null> = new Array(n).fill(null);
   const emittedTiers: number[] = new Array(n).fill(0);
+  const recentEmitted: string[] = [];
 
   for (let i = 0; i < n; i += 1) {
     const cand = candidates[i];
     if (!cand) continue;
 
     // 3-word same-emoji cooldown (explicit keys bypass)
+    let resolvedEmoji = cand.emoji;
     if (!cand.isExplicit) {
-      if (
-        (i >= 1 && output[i - 1] === cand.emoji) ||
-        (i >= 2 && output[i - 2] === cand.emoji) ||
-        (i >= 3 && output[i - 3] === cand.emoji)
-      ) {
-        continue;
+      const hasImmediateRepeat =
+        (i >= 1 && output[i - 1] === resolvedEmoji) ||
+        (i >= 2 && output[i - 2] === resolvedEmoji) ||
+        (i >= 3 && output[i - 3] === resolvedEmoji);
+      if (hasImmediateRepeat) {
+        const varied = pickAntiRepeatEmoji(
+          resolvedEmoji,
+          items[i].lineIdx,
+          i,
+          recentEmitted,
+        );
+        if (varied === resolvedEmoji) {
+          continue;
+        }
+        resolvedEmoji = varied;
+      } else if (recentEmitted.includes(resolvedEmoji)) {
+        // Rotate deterministically across recent lines for cohesive variety
+        resolvedEmoji = pickAntiRepeatEmoji(
+          resolvedEmoji,
+          items[i].lineIdx,
+          i,
+          recentEmitted,
+        );
       }
     }
 
@@ -1385,8 +1797,12 @@ export function resolvePhraseEmojis(items: PhraseEmojiInput[]): Array<string | n
       continue;
     }
 
-    output[i] = cand.emoji;
+    output[i] = resolvedEmoji;
     emittedTiers[i] = cand.tier;
+    recentEmitted.push(resolvedEmoji);
+    if (recentEmitted.length > 4) {
+      recentEmitted.shift();
+    }
   }
 
   return output;

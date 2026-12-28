@@ -6,17 +6,21 @@ import "@fontsource/syne/700.css";
 import "@fontsource/syne/800.css";
 
 import { type CSSProperties, type FC, useLayoutEffect, useMemo, useRef } from "react";
-import { isMinorConnectorWord, resolvePhraseEmojis } from "../core/iconMap";
+import { getLineContext, isMinorConnectorWord } from "../core/iconMap";
 import type { RendererProps } from "../types/vybr";
 import { resolveStyleFont } from "./fontRegistry";
 import "./KineticStack.css";
+
+function toMonoSymbol(sym: string | null): string | null {
+  if (!sym) return null;
+  return sym === "⚡" ? "⚡\uFE0E" : sym;
+}
 
 interface PhraseWord {
   flatIdx: number;
   lineIdx: number;
   wordIdx: number;
   text: string;
-  emoji: string | null;
   isMinor: boolean;
   isHero: boolean;
 }
@@ -32,14 +36,12 @@ function resolveKineticFont(userFontFamily: string): string {
 
 function getWordScale(
   textLen: number,
-  hasEmoji: boolean,
   isMinor: boolean,
   isHero: boolean,
 ): number {
-  const effectiveLen = textLen + (hasEmoji ? 2.2 : 0);
-  if (effectiveLen >= 16) return 0.58;
-  if (effectiveLen >= 13) return 0.72;
-  if (effectiveLen >= 10) return 0.85;
+  if (textLen >= 16) return 0.58;
+  if (textLen >= 13) return 0.72;
+  if (textLen >= 10) return 0.85;
   if (isMinor) return 0.82;
   if (isHero) return 1.07;
   return 1.0;
@@ -66,10 +68,6 @@ function seededOffsetXEm(flatIdx: number, isActiveSlot: boolean): number {
   return Number((sign * mag).toFixed(3));
 }
 
-function seededEmojiTiltDeg(flatIdx: number): number {
-  return flatIdx % 2 === 0 ? 4 : -4;
-}
-
 export const KineticStack: FC<RendererProps> = ({
   videoId,
   currentTime,
@@ -93,13 +91,14 @@ export const KineticStack: FC<RendererProps> = ({
     isSnap: boolean;
   }>({ videoId: null, phraseId: -1, flatIdx: -1, isSnap: true });
 
-  // Precompute cross-line phrase timelines, contextual emojis, and word hierarchy.
-  const { phrases, lineToFlat } = useMemo(() => {
+  // Precompute cross-line phrase timelines, word hierarchy, and subtle monochrome line symbols.
+  const { phrases, lineToFlat, lineSymbols } = useMemo(() => {
     const phraseList: PhraseTimeline[] = [];
     const lookup = new Map<
       number,
       { phraseId: number; firstFlat: number; lastFlat: number; count: number }
     >();
+    const symbolMap = new Map<number, string>();
 
     let currentPhraseId = -1;
     let currentWords: Array<{
@@ -107,30 +106,18 @@ export const KineticStack: FC<RendererProps> = ({
       lineIdx: number;
       wordIdx: number;
       text: string;
-      explicitIconKey?: string;
     }> = [];
 
     const flushPhrase = () => {
       if (currentWords.length > 0 && currentPhraseId >= 0) {
-        const emojis = resolvePhraseEmojis(
-          currentWords.map((w) => ({
-            text: w.text,
-            lineIdx: w.lineIdx,
-            explicitIconKey: w.explicitIconKey,
-          })),
-        );
-        const words: PhraseWord[] = currentWords.map((w, idx) => {
-          const emoji = emojis[idx];
-          const isMinor = !emoji && isMinorConnectorWord(w.text);
-          const isHero =
-            Boolean(emoji) ||
-            (!isMinor && w.text.length >= 4 && w.text.length <= 9);
+        const words: PhraseWord[] = currentWords.map((w) => {
+          const isMinor = isMinorConnectorWord(w.text);
+          const isHero = !isMinor && w.text.length >= 4 && w.text.length <= 9;
           return {
             flatIdx: w.flatIdx,
             lineIdx: w.lineIdx,
             wordIdx: w.wordIdx,
             text: w.text,
-            emoji,
             isMinor,
             isHero,
           };
@@ -142,6 +129,12 @@ export const KineticStack: FC<RendererProps> = ({
 
     for (let lineIdx = 0; lineIdx < lines.length; lineIdx += 1) {
       const line = lines[lineIdx];
+      const ctx = getLineContext(line.text, lineIdx);
+      if (ctx.score >= 2 && ctx.symbol) {
+        const mono = toMonoSymbol(ctx.symbol);
+        if (mono) symbolMap.set(lineIdx, mono);
+      }
+
       const startsNewPhrase =
         currentPhraseId < 0 || (lineIdx > 0 && line.isPhraseBreakBefore === true);
 
@@ -152,12 +145,12 @@ export const KineticStack: FC<RendererProps> = ({
 
       const rawTokens =
         line.words.length > 0
-          ? line.words.map((w) => ({ text: w.text, iconKey: w.iconKey }))
+          ? line.words.map((w) => ({ text: w.text }))
           : line.text
               .trim()
               .split(/\s+/)
               .filter(Boolean)
-              .map((text) => ({ text, iconKey: undefined }));
+              .map((text) => ({ text }));
 
       if (rawTokens.length === 0) continue;
 
@@ -169,7 +162,6 @@ export const KineticStack: FC<RendererProps> = ({
           lineIdx,
           wordIdx,
           text: tok.text,
-          explicitIconKey: tok.iconKey,
         });
       }
 
@@ -183,7 +175,7 @@ export const KineticStack: FC<RendererProps> = ({
     }
 
     flushPhrase();
-    return { phrases: phraseList, lineToFlat: lookup };
+    return { phrases: phraseList, lineToFlat: lookup, lineSymbols: symbolMap };
   }, [lines]);
 
   // Resolve active phrase/word, breath-hold, or instrumental fade-out cleanly.
@@ -346,13 +338,15 @@ export const KineticStack: FC<RendererProps> = ({
             const isActiveSlot = slotOffset === 0;
             const wordLenScale = getWordScale(
               item.text.length,
-              Boolean(item.emoji),
               item.isMinor,
               item.isHero,
             );
             const tiltDeg = seededTiltDeg(item.flatIdx, isActiveSlot);
             const offsetXEm = seededOffsetXEm(item.flatIdx, isActiveSlot);
-            const emojiTiltDeg = seededEmojiTiltDeg(item.flatIdx);
+            const lineSym =
+              isActiveSlot && !isCleared
+                ? lineSymbols.get(item.lineIdx) ?? null
+                : null;
 
             const slotStyle = {
               "--tilt-deg": tiltDeg,
@@ -361,7 +355,6 @@ export const KineticStack: FC<RendererProps> = ({
 
             const bodyStyle = {
               "--word-len-scale": wordLenScale,
-              "--emoji-tilt": emojiTiltDeg,
             } as CSSProperties;
 
             let impulseClass = "";
@@ -372,9 +365,6 @@ export const KineticStack: FC<RendererProps> = ({
                 impulseClass = shiftAnimClass;
               }
             }
-
-            const emojiPopClass =
-              isActiveSlot && !isSnap && !isCleared && !isBreathHold ? "is-pop" : "";
 
             return (
               <div
@@ -389,12 +379,14 @@ export const KineticStack: FC<RendererProps> = ({
                   style={bodyStyle}
                 >
                   <span className="kinetic-word-text">{item.text}</span>
-                  {item.emoji && (
+                  {lineSym && (
                     <span
-                      className={`kinetic-emoji ${emojiPopClass}`}
+                      className={`kinetic-symbol${
+                        settings.lightweightMode ? " is-reduced" : ""
+                      }`}
                       aria-hidden="true"
                     >
-                      {item.emoji}
+                      {lineSym}
                     </span>
                   )}
                 </div>

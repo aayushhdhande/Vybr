@@ -12,7 +12,7 @@ import {
 import "./FlowSheet.css";
 
 const WINDOW_SIZE = 5;
-const MAX_EMOJIS_PER_BAR = 2;
+const MAX_EMOJIS_PER_BAR = 1;
 
 export const FlowSheet: FC<RendererProps> = ({
   lines,
@@ -55,7 +55,7 @@ export const FlowSheet: FC<RendererProps> = ({
       return {
         bars: [],
         tokenFamilyMap: new Map<string, number>(),
-        emojiMap: new Map<string, string>(),
+        barEmojiMap: new Map<number, string>(),
       };
     }
 
@@ -88,20 +88,21 @@ export const FlowSheet: FC<RendererProps> = ({
     }
 
     const resolved = resolveTokenEmojis(flatTokens);
-    const emojiMap = new Map<string, string>();
+    const barEmojiMap = new Map<number, string>();
     const perBarCount = new Map<number, number>();
 
-    for (let i = 0; i < flatTokens.length; i += 1) {
+    // Pick at most 1 high-signal emoji per bar (last match for strongest punch)
+    for (let i = flatTokens.length - 1; i >= 0; i -= 1) {
       const emoji = resolved[i];
       if (!emoji) continue;
       const ft = flatTokens[i];
       const count = perBarCount.get(ft.lineIdx) ?? 0;
       if (count >= MAX_EMOJIS_PER_BAR) continue;
       perBarCount.set(ft.lineIdx, count + 1);
-      emojiMap.set(`${ft.lineIdx}:${ft.origIndex}`, emoji);
+      barEmojiMap.set(ft.lineIdx, emoji);
     }
 
-    return { bars, tokenFamilyMap, emojiMap };
+    return { bars, tokenFamilyMap, barEmojiMap };
   }, [lines, windowStartIndex]);
 
   const fontFamily = resolveStyleFont("flow-sheet", settings.fontFamily);
@@ -139,6 +140,7 @@ export const FlowSheet: FC<RendererProps> = ({
 
             const line = lines[bar.lineIndex];
             const wordSynced = line ? hasRealWordTimings(line) : false;
+            const marginEmoji = windowData.barEmojiMap.get(bar.lineIndex) ?? null;
 
             return (
               <div
@@ -146,12 +148,17 @@ export const FlowSheet: FC<RendererProps> = ({
                 className={`fs-bar ${barStateClass}`}
                 style={fontSizeStyle}
               >
+                <span className="fs-margin-emoji" aria-hidden="true">
+                  {marginEmoji ? (
+                    <span className="fs-margin-emoji-glyph">{marginEmoji}</span>
+                  ) : null}
+                </span>
+                <div className="fs-bar-content">
                 {bar.mainTokens.map((tok) => {
                   const key = `${bar.lineIndex}:${tok.origIndex}`;
                   const familyId = windowData.tokenFamilyMap.get(key);
                   const rhymeSpec =
                     familyId !== undefined ? RHYME_PALETTE[familyId] : undefined;
-                  const emoji = windowData.emojiMap.get(key);
 
                   let wordState = "is-upcoming";
                   if (isCurrentBar) {
@@ -183,14 +190,6 @@ export const FlowSheet: FC<RendererProps> = ({
                       >
                         {tok.text}
                       </span>
-                      {emoji && (
-                        <span
-                          className={`fs-emoji ${wordState}`}
-                          aria-hidden="true"
-                        >
-                          {emoji}
-                        </span>
-                      )}
                     </span>
                   );
                 })}
@@ -220,6 +219,7 @@ export const FlowSheet: FC<RendererProps> = ({
                     </span>
                   );
                 })}
+                </div>
               </div>
             );
           })}

@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { resolvePhraseEmojis } from "../core/iconMap";
 import type { RendererProps } from "../types/vybr";
 import { resolveStyleFont } from "./fontRegistry";
 import {
@@ -107,22 +106,11 @@ export const ShipStyle: FC<RendererProps> = ({
   }, [isPlaying, reducedMotion]);
 
   const parsedLines = useMemo(() => {
-    return lines.map((line, lIdx) => {
+    return lines.map((line) => {
       const words = extractWordsSafe(line);
-      const emojis =
-        words.length > 0
-          ? resolvePhraseEmojis(
-              words.map((w) => ({
-                text: w.text,
-                lineIdx: lIdx,
-                explicitIconKey: w.iconKey,
-              })),
-            )
-          : ([] as Array<string | null>);
       return {
         line,
         words,
-        emojis,
         hasNativeWords: line.words.length > 0,
       };
     });
@@ -207,7 +195,7 @@ export const ShipStyle: FC<RendererProps> = ({
       <div ref={wallRef} className="vybr-ship-wall">
         {displayLineIdx >= 0 && parsedLines.length > 0 && (
           <div ref={trackRef} className="vybr-ship-track">
-            {parsedLines.map(({ line, words, emojis, hasNativeWords }, lineIdx) => {
+            {parsedLines.map(({ line, words, hasNativeWords }, lineIdx) => {
               const distBack = displayLineIdx - lineIdx;
               const isCurrentLine = distBack === 0;
               const isFutureLine = distBack < 0;
@@ -253,7 +241,6 @@ export const ShipStyle: FC<RendererProps> = ({
                           hasNativeWords &&
                           wIdx === clampedWord;
 
-                        const emoji = emojis[wIdx] ?? null;
                         const wordStateClass = isUpcoming
                           ? "vybr-ship-word--upcoming"
                           : isActiveWord
@@ -268,11 +255,6 @@ export const ShipStyle: FC<RendererProps> = ({
                             className={`vybr-ship-word ${wordStateClass}`}
                           >
                             {w.text}
-                            {emoji && (
-                              <span className="vybr-ship-emoji" aria-hidden="true">
-                                {emoji}
-                              </span>
-                            )}
                           </span>
                         );
                       })

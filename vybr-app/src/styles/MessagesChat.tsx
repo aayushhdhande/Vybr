@@ -74,12 +74,12 @@ export const MessagesChat: FC<RendererProps> = ({
     return result;
   }, [lines]);
 
-  // Precompute per-line contextual emojis with cross-bubble chorus alternation
-  // and iMessage-authentic density pacing (runs once per track load).
-  const { lineTokens, lineWordEmojis } = useMemo(() => {
+  // Precompute per-line contextual tapback reaction (max 1 per bubble,
+  // with cross-bubble chorus alternation to avoid spam).
+  const { lineTokens, lineReactions } = useMemo(() => {
     const tokensByLine: Array<Array<{ text: string; iconKey?: string }>> = [];
-    const emojisByLine: Array<Array<string | null>> = [];
-    let prevEmittedEmojis = new Set<string>();
+    const reactionsByLine: Array<string | null> = [];
+    let prevReaction: string | null = null;
 
     for (let lineIdx = 0; lineIdx < lines.length; lineIdx += 1) {
       const line = lines[lineIdx];
@@ -95,8 +95,8 @@ export const MessagesChat: FC<RendererProps> = ({
       tokensByLine.push(words);
 
       if (words.length === 0) {
-        emojisByLine.push([]);
-        prevEmittedEmojis = new Set<string>();
+        reactionsByLine.push(null);
+        prevReaction = null;
         continue;
       }
 
@@ -107,45 +107,23 @@ export const MessagesChat: FC<RendererProps> = ({
       }));
       const rawEmojis = resolvePhraseEmojis(inputs);
 
-      // Cross-bubble repeat filter (bypass on explicitIconKey or phrase break).
-      const candidates: number[] = [];
-      for (let w = 0; w < rawEmojis.length; w += 1) {
+      // Pick the single highest-signal (last non-repeating) emoji as bubble tapback
+      let chosen: string | null = null;
+      for (let w = rawEmojis.length - 1; w >= 0; w -= 1) {
         const emoji = rawEmojis[w];
         if (!emoji) continue;
         const allowRepeat =
           Boolean(words[w].iconKey) || line.isPhraseBreakBefore === true;
-        if (!allowRepeat && prevEmittedEmojis.has(emoji)) continue;
-        candidates.push(w);
+        if (!allowRepeat && emoji === prevReaction) continue;
+        chosen = emoji;
+        break;
       }
 
-      // Per-bubble cap: 2 for lines >= 7 words (spaced >= 2 words apart), else 1.
-      const maxForBubble = words.length >= 7 ? 2 : 1;
-      let kept: number[] = candidates;
-      if (candidates.length > maxForBubble) {
-        const lastIdx = candidates[candidates.length - 1];
-        if (maxForBubble === 1) {
-          kept = [lastIdx];
-        } else {
-          const spacedFirst = candidates.find((idx) => lastIdx - idx >= 2);
-          kept = spacedFirst !== undefined ? [spacedFirst, lastIdx] : [lastIdx];
-        }
-      }
-
-      const finalLineEmojis: Array<string | null> = new Array(words.length).fill(null);
-      const nextEmitted = new Set<string>();
-      for (const idx of kept) {
-        const emoji = rawEmojis[idx];
-        if (emoji) {
-          finalLineEmojis[idx] = emoji;
-          nextEmitted.add(emoji);
-        }
-      }
-
-      emojisByLine.push(finalLineEmojis);
-      prevEmittedEmojis = nextEmitted;
+      reactionsByLine.push(chosen);
+      prevReaction = chosen;
     }
 
-    return { lineTokens: tokensByLine, lineWordEmojis: emojisByLine };
+    return { lineTokens: tokensByLine, lineReactions: reactionsByLine };
   }, [lines]);
 
   // Seek-safe pure derived visible window.
@@ -239,7 +217,10 @@ export const MessagesChat: FC<RendererProps> = ({
   } as CSSProperties;
 
   return (
-    <div className="vybr-msg-stage" style={stageStyle}>
+    <div
+      className={`vybr-msg-stage${settings.lightweightMode ? " is-reduced" : ""}`}
+      style={stageStyle}
+    >
       <div ref={stackRef} className="vybr-msg-stack">
         {visibleLines.map((line, offset) => {
           const lineIdx = startIdx + offset;
@@ -250,7 +231,7 @@ export const MessagesChat: FC<RendererProps> = ({
           const isActive = lineIdx === activeLineIndex;
           const isPast = activeLineIndex >= 0 ? lineIdx < activeLineIndex : true;
           const tokens = lineTokens[lineIdx] ?? [];
-          const emojis = lineWordEmojis[lineIdx] ?? [];
+          const reactionEmoji = lineReactions[lineIdx] ?? null;
           const hasNativeWords = line.words.length > 0;
 
           return (
@@ -265,9 +246,18 @@ export const MessagesChat: FC<RendererProps> = ({
                   isPast && !isActive ? "vybr-msg-bubble--past" : ""
                 }`}
               >
+                {reactionEmoji && (
+                  <span
+                    className={`msg-tapback msg-tapback--${side} ${
+                      isActive ? "is-active" : "is-past"
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {reactionEmoji}
+                  </span>
+                )}
                 {tokens.length > 0
                   ? tokens.map((word, wordIdx) => {
-                      const emoji = emojis[wordIdx] ?? null;
                       const isWordRevealed =
                         !isActive ||
                         !hasNativeWords ||
@@ -279,30 +269,13 @@ export const MessagesChat: FC<RendererProps> = ({
                             ? "vybr-msg-word--lit"
                             : "vybr-msg-word--upcoming"
                           : "";
-                      const emojiClass = !isWordRevealed
-                        ? "msg-emoji--upcoming"
-                        : isActive
-                          ? "msg-emoji--active"
-                          : "msg-emoji--past";
 
                       return (
                         <span key={`${line.id}-w-${wordIdx}`}>
-                          <span
-                            className={`msg-token${
-                              emoji && word.text.length < 16 ? " has-emoji" : ""
-                            }`}
-                          >
+                          <span className="msg-token">
                             <span className={`msg-word-text ${wordClass}`}>
                               {word.text}
                             </span>
-                            {emoji && (
-                              <span
-                                className={`msg-emoji ${emojiClass}`}
-                                aria-hidden="true"
-                              >
-                                {emoji}
-                              </span>
-                            )}
                           </span>
                           {wordIdx < tokens.length - 1 ? " " : ""}
                         </span>

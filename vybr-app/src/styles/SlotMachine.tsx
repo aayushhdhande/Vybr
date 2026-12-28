@@ -1,5 +1,5 @@
 import { type CSSProperties, type FC } from "react";
-import { resolveWordEmoji, resolveWordIcon } from "../core/iconMap";
+import { resolveWordIcon } from "../core/iconMap";
 import type { RendererProps } from "../types/vybr";
 import { resolveStyleFont } from "./fontRegistry";
 import {
@@ -47,21 +47,17 @@ export const SlotMachine: FC<RendererProps> = ({
   const activeColor = ensureContrastHex(palette.primary);
   const secondaryColor = ensureContrastHex(palette.secondary);
 
-  // Pick icon for active word, falling back to any matched word in chunk, then geometric music glyph
+  // Pick monochrome vector icon for active word, falling back to any matched word in chunk, then geometric music glyph
   let drumIconId = null;
-  let drumEmoji: string | null = null;
   if (chunkWords.length > 0) {
     const activeW = words[clampedWordIdx];
     if (activeW) {
       drumIconId = resolveWordIcon(activeW.text, activeW.iconKey);
-      if (!drumIconId) drumEmoji = resolveWordEmoji(activeW.text, activeW.iconKey);
     }
-    if (!drumIconId && !drumEmoji) {
+    if (!drumIconId) {
       for (const cw of chunkWords) {
         drumIconId = resolveWordIcon(cw.text, cw.iconKey);
         if (drumIconId) break;
-        drumEmoji = resolveWordEmoji(cw.text, cw.iconKey);
-        if (drumEmoji) break;
       }
     }
   }
@@ -75,7 +71,7 @@ export const SlotMachine: FC<RendererProps> = ({
     return <div className="vybr-slot-stage" style={stageStyle} />;
   }
 
-  const drumKey = `${videoId ?? "d"}-${displayLineIdx}-${chunkIdx}-${drumIconId ?? drumEmoji ?? "note"}`;
+  const drumKey = `${videoId ?? "d"}-${displayLineIdx}-${chunkIdx}-${drumIconId ?? "note"}`;
 
   return (
     <div className="vybr-slot-stage" style={stageStyle}>
@@ -93,8 +89,6 @@ export const SlotMachine: FC<RendererProps> = ({
           >
             {drumIconId ? (
               <InlineIconSvg iconId={drumIconId} size="0.95em" />
-            ) : drumEmoji ? (
-              drumEmoji
             ) : (
               <InlineIconSvg iconId="music" size="0.88em" />
             )}

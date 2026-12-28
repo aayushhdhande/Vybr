@@ -153,10 +153,10 @@
 }
 
 .kinetic-word-body {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.22em;
   white-space: nowrap;
   max-width: 88vw;
   font-size: calc(var(--kinetic-base-size) * var(--word-len-scale, 1));
@@ -196,46 +196,42 @@
   text-shadow: 0 0 12px color-mix(in srgb, var(--kinetic-glow, rgba(255, 59, 92, 0.65)) 65%, transparent);
 }
 
-/* Expressive color emoji beside the lyrical word */
-.kinetic-emoji {
-  display: inline-block;
-  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
-  font-size: 0.82em;
+/* Ultra-subtle monochrome accent symbol anchored outside active word (zero centering shift) */
+.kinetic-symbol {
+  position: absolute;
+  left: calc(100% + 0.18em);
+  top: 0.06em;
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  font-variant-emoji: text;
+  font-size: 0.34em;
+  font-weight: 400;
   line-height: 1;
-  vertical-align: middle;
-  flex-shrink: 0;
-  margin-left: 0.04em;
-  transform-origin: center bottom;
-  transform: rotate(calc(var(--emoji-tilt, 4) * 1deg));
-  transition:
-    opacity 220ms ease-out,
-    filter 220ms ease-out,
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  color: var(--kinetic-primary, #ff3b5c);
+  opacity: 0.52;
+  pointer-events: none;
+  user-select: none;
+  animation: vybrKineticSymbolIn 220ms ease-out both;
 }
 
-.kinetic-slot--0 .kinetic-emoji {
-  opacity: 1;
-  filter: none;
+.kinetic-symbol.is-reduced {
+  animation: none;
 }
 
-.kinetic-slot--0 .kinetic-emoji.is-pop {
-  animation: vybrEmojiPop 240ms cubic-bezier(0.18, 1.42, 0.32, 1) both;
+@keyframes vybrKineticSymbolIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-0.1em, 0, 0) scale(0.84);
+  }
+  to {
+    opacity: 0.52;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
-.kinetic-slot--1 .kinetic-emoji {
-  opacity: 0.82;
-  filter: saturate(0.85);
-}
-
-.kinetic-slot--2 .kinetic-emoji {
-  opacity: 0.45;
-  filter: saturate(0.45);
-}
-
-.kinetic-slot--3 .kinetic-emoji,
-.kinetic-slot--4 .kinetic-emoji {
-  opacity: 0.22;
-  filter: grayscale(0.8);
+@media (prefers-reduced-motion: reduce) {
+  .kinetic-symbol {
+    animation: none;
+  }
 }
 
 @keyframes vybrKineticPunch {

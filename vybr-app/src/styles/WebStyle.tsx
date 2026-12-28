@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { getLineContext } from "../core/iconMap";
 import type { RendererProps } from "../types/vybr";
 import { resolveStyleFont } from "./fontRegistry";
 import {
@@ -15,6 +16,11 @@ import {
   usePrefersReducedMotion,
 } from "./styleUtils";
 import "./WebStyle.css";
+
+function toMonoSymbol(sym: string | null): string | null {
+  if (!sym) return null;
+  return sym === "⚡" ? "⚡\uFE0E" : sym;
+}
 
 type WebTopology = 0 | 1 | 2 | 3; // 0=Orb, 1=CornerCanopy, 2=TwinHub, 3=Spiral
 
@@ -350,6 +356,13 @@ export const WebStyle: FC<RendererProps> = ({
     );
   }, [activeLine, displayLineIdx, subWebIdx, subWords, videoId]);
 
+  // Very restrained monochrome glyph anchored near primary hub on strong mood hits only
+  const moodSymbol = useMemo<string | null>(() => {
+    if (!activeLine) return null;
+    const ctx = getLineContext(activeLine.text, displayLineIdx);
+    return ctx.score >= 2 ? toMonoSymbol(ctx.symbol) : null;
+  }, [activeLine, displayLineIdx]);
+
   const ghostGeometry = useMemo(() => {
     if (!prevLine) return null;
     const prevWords = extractWordsSafe(prevLine).slice(0, MAX_WORDS_PER_WEB);
@@ -373,12 +386,22 @@ export const WebStyle: FC<RendererProps> = ({
     }
 
     pluckStartMsRef.current = performance.now();
+    let lastAmbientDrawMs = 0;
 
     const animate = (now: number) => {
       rafRef.current = null;
       if (document.visibilityState === "hidden") return;
 
       const tSec = Math.max(0, (now - pluckStartMsRef.current) / 1000);
+      const isAmbientOnly = tSec >= 0.48;
+
+      // Full 60fps during silk pluck, spark & dewdrop glint (0..0.48s);
+      // gently throttle pure ±2.4px ambient breeze sway to ~30fps afterward.
+      if (isAmbientOnly && now - lastAmbientDrawMs < 32) {
+        rafRef.current = requestAnimationFrame(animate);
+        return;
+      }
+      lastAmbientDrawMs = now;
 
       // 1. Subtle ambient breeze sway on outer web group (±2.5px)
       if (outerGroupRef.current) {
@@ -574,6 +597,20 @@ export const WebStyle: FC<RendererProps> = ({
                 fill="rgba(255, 255, 255, 0.34)"
               />
             ))}
+            {moodSymbol && geometry.hubs.length > 0 && (
+              <text
+                x={geometry.hubs[0].x}
+                y={geometry.hubs[0].y - 16}
+                textAnchor="middle"
+                fill={secondaryColor}
+                fillOpacity="0.34"
+                fontSize="13"
+                fontFamily='"Segoe UI Symbol", "Segoe UI", sans-serif'
+                pointerEvents="none"
+              >
+                {moodSymbol}
+              </text>
+            )}
 
             {/* Illuminated radial spokes + plucked quadratic Bézier cross-strands */}
             {geometry.nodes.map((node, i) => {
