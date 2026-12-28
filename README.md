@@ -42,6 +42,7 @@ Vybr does **not** play audio, record your microphone, or capture your screen. Yo
 - **Symmetric Album Art Toggle:** Click the album art thumbnail in the Top Dynamic Island to open the Album Art screen (`Original`, `Stitch`, `Microdots`), and click the artwork itself to return straight to lyrics.
 - **Upgraded 3-Tier Emoji & Symbol Engine:** Expanded `iconMap` (4-word phrases, English + Hinglish negation flips, deterministic anti-repeat pools, Windows-safe glyphs, and `getLineContext` / `getLineSymbol` mood symbols) applied cleanly across expressive emoji styles, minimal monochrome-symbol styles, and pure emoji-free styles.
 - **60fps Smoothing Optimizations:** Frame-rate-independent lerp + cached stage width in `FlowRail`, visibility suspension in `Constellations3D`, cached pointer rect in `CoverArtCanvas`, and ambient-phase throttling in `WebStyle`.
+- **Fullscreen Shortcut & No-Lyrics Fallback:** Press **`F`** (or `F11`) to toggle fullscreen, and tracks with no lyrics found automatically stay on the Album Art screen.
 
 ---
 
@@ -283,7 +284,7 @@ The release executable is written to `vybr-app/src-tauri/target/release/vybr-app
 | `ArrowRight` / `]` | Next lyric style |
 | `ArrowLeft` / `[` | Previous lyric style |
 | `S` / `,` | Open Settings |
-| `F11` | Toggle fullscreen |
+| `F` / `F11` | Toggle fullscreen |
 | `Esc` | Close open popover, return to Lyrics view, or exit fullscreen |
 
 ---

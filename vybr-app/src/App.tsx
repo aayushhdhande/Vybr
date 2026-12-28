@@ -1043,9 +1043,15 @@ function VybrStageApp({
       } else if (event.key === "s" || event.key === "S" || event.key === ",") {
         event.preventDefault();
         setIsSettingsOpen(true);
-      } else if (event.key === "F11") {
-        event.preventDefault();
-        handleToggleFullscreen();
+      } else if (
+        event.key === "F11" ||
+        event.key === "f" ||
+        event.key === "F"
+      ) {
+        if (!event.repeat) {
+          event.preventDefault();
+          handleToggleFullscreen();
+        }
       }
     };
 
@@ -1170,7 +1176,13 @@ function VybrStageApp({
   const isSyncingLyrics =
     lyricsLoading && !isDemoMode && Boolean(activePlayback.title);
 
-  const showAlbumArtOverlay = isSyncingLyrics;
+  const hasNoLyrics =
+    !isDemoMode &&
+    Boolean(activePlayback.title) &&
+    !lyricsLoading &&
+    activeLyrics.lines.length === 0;
+
+  const showAlbumArtOverlay = isSyncingLyrics || hasNoLyrics;
 
   // Unmount hidden AlbumArtView / CoverArtCanvas after its 620ms slide-out finishes
   // so zero canvases, observers, or decoded artwork grids sit idle in RAM during lyrics.
