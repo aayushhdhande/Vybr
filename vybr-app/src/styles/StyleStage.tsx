@@ -16,6 +16,7 @@ import { KineticStack } from "./KineticStack";
 import { MessagesChat } from "./MessagesChat";
 import { NativeDesignMap } from "./NativeDesignMap";
 import { NativeDesignMoney } from "./NativeDesignMoney";
+import { PixelPoster } from "./PixelPoster";
 import { ShipStyle } from "./ShipStyle";
 import { SilkStyle } from "./SilkStyle";
 import { SlotMachine } from "./SlotMachine";
@@ -142,6 +143,8 @@ export const StyleStage: FC<StyleStageProps> = ({
         return <CutoutStack {...rendererProps} />;
       case "wall":
         return <EditorialWall {...rendererProps} />;
+      case "pixel-poster":
+        return <PixelPoster {...rendererProps} />;
       case "kinetic-stack":
         return <KineticStack {...rendererProps} />;
       case "constellations":

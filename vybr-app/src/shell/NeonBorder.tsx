@@ -9,6 +9,7 @@ export interface NeonBorderProps {
   pulseTrigger?: string | number;
   trackKey?: string | null;
   isPhraseStart?: boolean;
+  chorusActive?: boolean;
 }
 
 const DEFAULT_PRIMARY_RGB: Rgb = { r: 255, g: 59, b: 92 }; // #FF3B5C
@@ -227,8 +228,15 @@ function buildRimStops(
 
     if (mode === "comet") {
       const w = Math.pow(0.5 + 0.5 * c, 2.35);
+      // Subtle two-tone tail: blend primary toward secondary as the comet fades
+      const secMix = (1 - w) * 0.42;
+      const base: Rgb = {
+        r: Math.round(primary.r * (1 - secMix) + secondary.r * secMix),
+        g: Math.round(primary.g * (1 - secMix) + secondary.g * secMix),
+        b: Math.round(primary.b * (1 - secMix) + secondary.b * secMix),
+      };
       const crest = w > 0.35 ? ((w - 0.35) / 0.65) * (0.48 + coreFlash * 0.32) : 0;
-      const col = mixTowardWhite(primary, crest);
+      const col = mixTowardWhite(base, crest);
       const alpha = clamp(w * (0.9 + coreFlash * 0.1), 0, 1);
       parts.push(`${rgbaStr(col, alpha)} ${deg}deg`);
     } else {
@@ -263,6 +271,7 @@ export const NeonBorder = memo(function NeonBorder({
   pulseTrigger,
   trackKey = null,
   isPhraseStart = false,
+  chorusActive = false,
 }: NeonBorderProps) {
   const reducedMotion = usePrefersReducedMotion();
   const useStaticFallback = settings.lightweightMode || reducedMotion;
@@ -275,12 +284,14 @@ export const NeonBorder = memo(function NeonBorder({
   const paletteRef = useRef(palette);
   const isPlayingRef = useRef(isPlaying);
   const isPhraseStartRef = useRef(isPhraseStart);
+  const chorusActiveRef = useRef(chorusActive);
   const useStaticRef = useRef(useStaticFallback);
 
   settingsRef.current = settings;
   paletteRef.current = palette;
   isPlayingRef.current = isPlaying;
   isPhraseStartRef.current = isPhraseStart;
+  chorusActiveRef.current = chorusActive;
   useStaticRef.current = useStaticFallback;
 
   const prevPulseRef = useRef<string | number | undefined>(pulseTrigger);
@@ -294,6 +305,7 @@ export const NeonBorder = memo(function NeonBorder({
     bloomSurge: 0.0,
     coreFlash: 0.0,
     speedKick: 0.0,
+    chorusLift: 0.0,
     lastFrameMs: 0,
     rafId: null as number | null,
   });
@@ -360,6 +372,7 @@ export const NeonBorder = memo(function NeonBorder({
     palette.primary,
     palette.secondary,
     isPlaying,
+    chorusActive,
   ]);
 
   useEffect(() => {
@@ -486,9 +499,11 @@ export const NeonBorder = memo(function NeonBorder({
       const pixels = imgData.data;
       const isComet = s.borderMode === "comet";
       // Dual-scale exponential falloff: hugging mid halo + broad soft atmospheric fog
-      const midFalloffInv = 1 / (22 * glowScale * (1 + anim.bloomSurge * 0.35));
-      const wideFalloffInv = 1 / (68 * glowScale * (1 + anim.bloomSurge * 0.45));
-      const intensity = clamp(0.68 + glowScale * 0.32, 0.55, 1.45);
+      // Subtle +22% ambient lift during detected choruses (zero strobe, zero blur-tile seams)
+      const chorusBoost = 1 + anim.chorusLift * 0.22;
+      const midFalloffInv = 1 / (22 * glowScale * (1 + anim.bloomSurge * 0.35 + anim.chorusLift * 0.1));
+      const wideFalloffInv = 1 / (68 * glowScale * (1 + anim.bloomSurge * 0.45 + anim.chorusLift * 0.14));
+      const intensity = clamp((0.68 + glowScale * 0.32) * chorusBoost, 0.55, 1.65);
       const midPeak = (0.44 + anim.bloomSurge * 0.24) * intensity;
       const widePeak = (0.28 + anim.bloomSurge * 0.18) * intensity;
 
@@ -522,9 +537,11 @@ export const NeonBorder = memo(function NeonBorder({
           if (aByte <= 0.5) {
             pixels[pIdx + 3] = 0;
           } else {
-            pixels[pIdx] = pR;
-            pixels[pIdx + 1] = pG;
-            pixels[pIdx + 2] = pB;
+            // Subtle two-tone fog gradient blending softly toward secondary along the comet tail
+            const secMix = (1 - w) * 0.38;
+            pixels[pIdx] = pR * (1 - secMix) + sR * secMix;
+            pixels[pIdx + 1] = pG * (1 - secMix) + sG * secMix;
+            pixels[pIdx + 2] = pB * (1 - secMix) + sB * secMix;
             pixels[pIdx + 3] = aByte >= 255 ? 255 : aByte;
           }
         } else {
@@ -611,6 +628,14 @@ export const NeonBorder = memo(function NeonBorder({
       anim.speedKick *= Math.exp(-4.0 * dt);
       if (anim.speedKick < 0.002) anim.speedKick = 0;
 
+      // Smooth chorus lift: ~900ms rise entering hook, ~1200ms gentle release exiting
+      const targetChorus = playing && chorusActiveRef.current ? 1.0 : 0.0;
+      const chorusRate = targetChorus > anim.chorusLift ? 2.6 : 1.9;
+      anim.chorusLift += (targetChorus - anim.chorusLift) * (1 - Math.exp(-chorusRate * dt));
+      if (Math.abs(targetChorus - anim.chorusLift) < 0.002) {
+        anim.chorusLift = targetChorus;
+      }
+
       const isCalm = s.borderReactivity === "calm";
       const baseSpeed = isCalm ? 0.042 : 0.058 * anim.tempoFactor;
       const liveSpeed = baseSpeed + (isCalm ? 0 : anim.speedKick);
@@ -623,7 +648,8 @@ export const NeonBorder = memo(function NeonBorder({
         anim.motionEnergy < 0.002 &&
         anim.bloomSurge < 0.002 &&
         anim.coreFlash < 0.002 &&
-        anim.speedKick < 0.002;
+        anim.speedKick < 0.002 &&
+        anim.chorusLift < 0.002;
 
       if (settledIdle) {
         anim.lastFrameMs = 0;

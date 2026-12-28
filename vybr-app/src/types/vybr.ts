@@ -67,6 +67,7 @@ export type StyleId =
   | "cutout"
   | "messages"
   | "wall"
+  | "pixel-poster"
   | "codestyle"
   | "branches"
   | "slot-machine"
@@ -134,6 +135,7 @@ export interface VybrSettings {
   borderThickness: number;
   borderReactivity: BorderReactivity;
   borderBeatStrength: number;
+  chorusLiftEnabled: boolean;
   dockPinned: boolean;
   lightweightMode: boolean;
 }
@@ -190,6 +192,7 @@ export const DEFAULT_SETTINGS: VybrSettings = {
   borderThickness: 1.0,
   borderReactivity: "cadence",
   borderBeatStrength: 1.0,
+  chorusLiftEnabled: true,
   dockPinned: false,
   lightweightMode: false,
 };

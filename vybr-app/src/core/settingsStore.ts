@@ -39,6 +39,7 @@ export const STYLE_OPTIONS: ReadonlyArray<StyleOption> = [
   { id: "native-money", label: "Native Design Money", family: "Native Design", tagline: "Song as a run of payments" },
   { id: "cutout", label: "Cutout", family: "Showcase", tagline: "Zine collage tiles" },
   { id: "wall", label: "Wall", family: "Showcase", tagline: "Edge-to-edge editorial flow" },
+  { id: "pixel-poster", label: "Pixel Poster", family: "Showcase", tagline: "Retro 8-bit brutalist poster" },
   { id: "flow-sheet", label: "Flow Sheet", family: "Rap", tagline: "Rhyme-scheme highlighter" },
   { id: "flow-rail", label: "Flow Rail", family: "Rap", tagline: "High-speed horizontal tape" },
   { id: "punchline", label: "Punchline", family: "Rap", tagline: "Bold kinetic slam & ad-libs" },
@@ -223,6 +224,10 @@ export function loadSettings(): VybrSettings {
         2.0,
         DEFAULT_SETTINGS.borderBeatStrength,
       ),
+      chorusLiftEnabled:
+        typeof parsed.chorusLiftEnabled === "boolean"
+          ? parsed.chorusLiftEnabled
+          : DEFAULT_SETTINGS.chorusLiftEnabled,
       dockPinned:
         typeof parsed.dockPinned === "boolean"
           ? parsed.dockPinned

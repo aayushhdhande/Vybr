@@ -42,7 +42,7 @@ const PACING_THRESHOLDS = {
 // (filtered against STYLE_OPTIONS at runtime).
 const TIER_POOLS: Record<PacingTier, readonly StyleId[]> = {
   "rap-fast": ["flow-rail", "punchline", "flow-sheet"],
-  "rap-lyrical": ["flow-sheet", "bar-grid", "punchline", "flow-rail"],
+  "rap-lyrical": ["flow-sheet", "bar-grid", "punchline", "flow-rail", "pixel-poster"],
   fast: [
     "native-map",
     "native-money",
@@ -50,8 +50,9 @@ const TIER_POOLS: Record<PacingTier, readonly StyleId[]> = {
     "constellations",
     "kinetic-stack",
     "fisheye",
+    "pixel-poster",
   ],
-  mid: ["codestyle", "web", "flow-sheet", "ship"],
+  mid: ["codestyle", "web", "flow-sheet", "ship", "pixel-poster"],
   slow: ["wall", "ship", "messages", "silk", "branches", "flow-sheet"],
 };
 
@@ -66,7 +67,7 @@ const TIER_LABELS: Record<PacingTier, string> = {
 /**
  * Curated Smart-mode display priority weights (does NOT affect uniform Random mode):
  * - Spotlight Hero (4.0x): punchline
- * - Hero / Showcase (~3.0x): wall, native-map, constellations
+ * - Hero / Showcase (~3.0x): wall, native-map, constellations, pixel-poster (3.6x in Fast, 3.0x in Mid, 2.2x in Rap)
  * - Strong Secondary (~2.0x): flow-rail, cutout, web, native-money, codestyle, silk
  * - Balanced / Rotation (~1.0x): all remaining registered styles
  */
@@ -78,6 +79,7 @@ export const SMART_STYLE_WEIGHTS: Readonly<Record<StyleId, number>> = {
   wall: 3.0,
   "native-map": 3.0,
   constellations: 3.0,
+  "pixel-poster": 3.0,
 
   // Strong Secondary (2.0x)
   "flow-rail": 2.0,
@@ -98,6 +100,15 @@ export const SMART_STYLE_WEIGHTS: Readonly<Record<StyleId, number>> = {
   branches: 1.0,
 };
 
+// Per-tier priority tuning so Pixel Poster peaks on Fast/Mid without overshadowing Punchline in Rap.
+const TIER_WEIGHT_OVERRIDES: Partial<
+  Record<PacingTier, Partial<Record<StyleId, number>>>
+> = {
+  fast: { "pixel-poster": 3.6 },
+  mid: { "pixel-poster": 3.0 },
+  "rap-lyrical": { "pixel-poster": 2.2 },
+};
+
 const RECENT_HISTORY_MAX = 3;
 // Downweight multipliers for styles seen 2 or 3 tracks ago when a pool is too small
 // to fully exclude the entire recent history (1 track ago is always hard-excluded).
@@ -106,8 +117,8 @@ const RECENT_COOLDOWN_FACTORS: readonly number[] = [0, 0.2, 0.45];
 const recentSmartHistory: StyleId[] = [];
 let lastHistoryTrackKey: string | null = null;
 
-function getBaseWeight(styleId: StyleId): number {
-  return SMART_STYLE_WEIGHTS[styleId] ?? 1.0;
+function getBaseWeight(styleId: StyleId, tier: PacingTier): number {
+  return TIER_WEIGHT_OVERRIDES[tier]?.[styleId] ?? SMART_STYLE_WEIGHTS[styleId] ?? 1.0;
 }
 
 function recordRecentSmartPick(trackKey: string, styleId: StyleId): void {
@@ -124,9 +135,10 @@ function recordRecentSmartPick(trackKey: string, styleId: StyleId): void {
 
 function computeEffectiveWeight(
   styleId: StyleId,
+  tier: PacingTier,
   cooldownEligible: boolean,
 ): number {
-  const base = getBaseWeight(styleId);
+  const base = getBaseWeight(styleId, tier);
   if (!cooldownEligible || recentSmartHistory.length === 0) {
     return base;
   }
@@ -143,17 +155,20 @@ function computeEffectiveWeight(
 
 function pickWeightedStyle(
   pool: readonly StyleId[],
+  tier: PacingTier,
   seed: number,
   useCooldownWeights: boolean,
 ): StyleId {
   if (pool.length === 1) return pool[0];
 
-  const weights = pool.map((id) => computeEffectiveWeight(id, useCooldownWeights));
+  const weights = pool.map((id) =>
+    computeEffectiveWeight(id, tier, useCooldownWeights),
+  );
   let totalWeight = weights.reduce((sum, w) => sum + w, 0);
 
   // Fallback to base weights if cooldown zeroed out every candidate
   const effectiveWeights =
-    totalWeight > 0 ? weights : pool.map((id) => getBaseWeight(id));
+    totalWeight > 0 ? weights : pool.map((id) => getBaseWeight(id, tier));
   if (totalWeight <= 0) {
     totalWeight = effectiveWeights.reduce((sum, w) => sum + w, 0);
   }
@@ -389,6 +404,7 @@ export function pickSmartStyle(params: {
 
   const chosenId = pickWeightedStyle(
     finalPool,
+    metrics.tier,
     weightSeed,
     !useStrictFreshPool,
   );

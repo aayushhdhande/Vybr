@@ -197,6 +197,7 @@ export const Punchline: FC<RendererProps> = ({
 
   const fontFamily = resolveStyleFont("punchline", settings.fontFamily);
   const accentHex = ensureContrastHex(palette.primary);
+  const secondaryHex = ensureContrastHex(palette.secondary);
 
   if (!parsedBar) {
     return <div className="pl-stage" />;
@@ -252,6 +253,7 @@ export const Punchline: FC<RendererProps> = ({
 
   const stageStyle = {
     "--pl-accent": accentHex,
+    "--pl-secondary": secondaryHex,
     "--pl-accent-text": "#ffffff",
   } as CSSProperties;
 

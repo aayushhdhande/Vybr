@@ -17,6 +17,7 @@
   background: radial-gradient(
     ellipse at center,
     var(--pl-accent, #ffffff) 0%,
+    var(--pl-secondary, var(--pl-accent, #ffffff)) 36%,
     transparent 68%
   );
   opacity: 0;

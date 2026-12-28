@@ -21,11 +21,13 @@ export interface StudioDockProps {
   isModalOpen: boolean;
   isStylesOpen?: boolean;
   touchWakeSignal?: number;
+  isCapturingPoster?: boolean;
   onSelectStyle: (styleId: StyleId) => void;
   onOpenStyles: () => void;
   onUpdateSettings: (updater: (prev: VybrSettings) => VybrSettings) => void;
   onSetAutoStyleMode: (mode: AutoStyleMode) => void;
   onChangeTrackOffset: (offsetSec: number) => void;
+  onCapturePoster?: () => void;
 }
 
 function getShortStyleLabel(label: string): string {
@@ -41,11 +43,13 @@ export const StudioDock = memo(function StudioDock({
   isModalOpen,
   isStylesOpen = false,
   touchWakeSignal = 0,
+  isCapturingPoster = false,
   onSelectStyle,
   onOpenStyles,
   onUpdateSettings,
   onSetAutoStyleMode,
   onChangeTrackOffset,
+  onCapturePoster,
 }: StudioDockProps) {
   const [isVisible, setIsVisible] = useState(true);
   const [fontToast, setFontToast] = useState<string | null>(null);
@@ -477,6 +481,23 @@ export const StudioDock = memo(function StudioDock({
             </button>
           </div>
 
+          {onCapturePoster && (
+            <button
+              type="button"
+              className="sd-icon-toggle"
+              disabled={isCapturingPoster}
+              title="Save Lyric Poster (Ctrl+Shift+S)"
+              aria-label="Save Lyric Poster"
+              onClick={(e) => {
+                e.stopPropagation();
+                e.currentTarget.blur();
+                onCapturePoster();
+              }}
+            >
+              <CameraIcon />
+            </button>
+          )}
+
           <button
             type="button"
             className={`sd-icon-toggle ${settings.dockPinned ? "is-active" : ""}`}
@@ -499,6 +520,15 @@ export const StudioDock = memo(function StudioDock({
     </>
   );
 });
+
+function CameraIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+      <circle cx="12" cy="13" r="3" />
+    </svg>
+  );
+}
 
 function PinIcon() {
   return (

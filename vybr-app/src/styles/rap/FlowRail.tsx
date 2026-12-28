@@ -150,6 +150,7 @@ export const FlowRail: FC<RendererProps> = ({
 
   const fontFamily = resolveStyleFont("flow-rail", settings.fontFamily);
   const accentHex = ensureContrastHex(palette.primary);
+  const secondaryHex = ensureContrastHex(palette.secondary);
 
   const computeTargetOffset = useCallback((t: number): number | null => {
     const words = railWordsRef.current;
@@ -396,6 +397,8 @@ export const FlowRail: FC<RendererProps> = ({
   const stageStyle = {
     "--fr-accent": accentHex,
     "--fr-accent-glow": isReduced ? "transparent" : `${accentHex}70`,
+    "--fr-secondary": secondaryHex,
+    "--fr-secondary-glow": isReduced ? "transparent" : `${secondaryHex}55`,
   } as CSSProperties;
 
   const railStyle: CSSProperties = {

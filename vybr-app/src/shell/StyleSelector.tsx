@@ -211,6 +211,36 @@ function LyricMiniPreview({ id, accent }: { id: StyleId; accent: string }) {
           <span style={{ opacity: 0.25 }}> across the wall</span>
         </div>
       );
+    case "pixel-poster":
+      return (
+        <div
+          style={{
+            fontFamily: sigFont,
+            width: "108px",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+            justifyContent: "center",
+            lineHeight: 0.96,
+            gap: "2px",
+          }}
+        >
+          <span style={{ fontSize: "7.5px", color: "#ffffff", fontWeight: 400 }}>
+            I could
+          </span>
+          <span
+            style={{
+              fontSize: "19px",
+              color: accent,
+              fontWeight: 700,
+              letterSpacing: "-0.03em",
+              textTransform: "uppercase",
+            }}
+          >
+            DANCE
+          </span>
+        </div>
+      );
     case "silk":
       return (
         <div

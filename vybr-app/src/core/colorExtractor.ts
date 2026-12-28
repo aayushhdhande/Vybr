@@ -8,15 +8,15 @@ export const FALLBACK_PALETTE: AccentPalette = {
 };
 
 const MONOCHROME_PALETTE: AccentPalette = {
-  primary: "#FFFFFF",
-  secondary: "#A1A1AA",
-  glow: "rgba(255, 255, 255, 0.55)",
+  primary: "#6366F1", // Electric Indigo
+  secondary: "#22D3EE", // Luminous Cyan
+  glow: "rgba(99, 102, 241, 0.65)",
 };
 
 const BIN_COUNT = 24;
 const BIN_SIZE_DEG = 360 / BIN_COUNT; // 15°
 const SAMPLE_SIZE = 48;
-const MAX_PALETTE_CACHE = 48;
+const MAX_PALETTE_CACHE = 50;
 
 const paletteCache = new Map<string, AccentPalette>();
 
@@ -103,9 +103,49 @@ function rgbToHex(r: number, g: number, b: number): string {
 }
 
 function clampHslForBlackStage(h: number, s: number, l: number): [number, number, number] {
-  const clampedS = Math.max(0.68, Math.min(0.95, s));
+  const clampedS = Math.max(0.6, Math.min(0.95, s));
   const clampedL = Math.max(0.56, Math.min(0.72, l));
   return [((h % 360) + 360) % 360, clampedS, clampedL];
+}
+
+function clampSynthesizedSecondaryHsl(h: number, s: number): [number, number, number] {
+  const clampedS = Math.max(0.65, Math.min(0.82, s));
+  return [((h % 360) + 360) % 360, clampedS, 0.64];
+}
+
+function parseHexToRgb(hex: string): [number, number, number] {
+  const cleaned = (hex || "").trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    return [
+      parseInt(cleaned[0] + cleaned[0], 16),
+      parseInt(cleaned[1] + cleaned[1], 16),
+      parseInt(cleaned[2] + cleaned[2], 16),
+    ];
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return [
+      parseInt(cleaned.slice(0, 2), 16),
+      parseInt(cleaned.slice(2, 4), 16),
+      parseInt(cleaned.slice(4, 6), 16),
+    ];
+  }
+  return [255, 59, 92];
+}
+
+/** Converts a hex color string to a CSS comma-separated RGB tuple (`"r, g, b"`). */
+export function hexToRgbTuple(hex: string): string {
+  const [r, g, b] = parseHexToRgb(hex);
+  return `${r}, ${g}, ${b}`;
+}
+
+/** Exposes primary & secondary accents on `:root` without touching existing consumers. */
+export function applyPaletteCssVars(palette: AccentPalette): void {
+  if (typeof document === "undefined" || !document.documentElement) return;
+  const root = document.documentElement.style;
+  root.setProperty("--vybr-accent-primary", palette.primary);
+  root.setProperty("--vybr-accent-primary-rgb", hexToRgbTuple(palette.primary));
+  root.setProperty("--vybr-accent-secondary", palette.secondary);
+  root.setProperty("--vybr-accent-secondary-rgb", hexToRgbTuple(palette.secondary));
 }
 
 function hueDistanceDeg(a: number, b: number): number {
@@ -137,15 +177,17 @@ function computePaletteFromPixels(data: Uint8ClampedArray): AccentPalette {
     if (a < 128) continue;
 
     const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-    if (l < 0.08 || l > 0.94) continue;
+    if (l < 0.12 || l > 0.92) continue;
 
     validCount += 1;
-    if (s < 0.18) {
+    if (s < 0.15) {
       greyCount += 1;
       continue;
     }
 
-    const weight = s * (1 - Math.abs(l - 0.5) * 1.4);
+    // Weight by vibrancy while mildly penalizing muddy brown/olive tones
+    const isMuddy = h >= 22 && h <= 68 && (s < 0.42 || l < 0.4);
+    const weight = s * (1 - Math.abs(l - 0.5) * 1.2) * (isMuddy ? 0.35 : 1.0);
     if (weight <= 0) continue;
 
     const bin = Math.min(BIN_COUNT - 1, Math.floor(h / BIN_SIZE_DEG));
@@ -192,8 +234,16 @@ function computePaletteFromPixels(data: Uint8ClampedArray): AccentPalette {
   for (let b = 0; b < BIN_COUNT; b += 1) {
     if (binWeight[b] <= 0) continue;
     const candidateHue = (Math.atan2(binSin[b], binCos[b]) * 180) / Math.PI;
-    if (hueDistanceDeg(pH, candidateHue) >= 40 && binWeight[b] > maxSecondaryWeight) {
-      maxSecondaryWeight = binWeight[b];
+    const candidateSat = binSat[b] / binWeight[b];
+    const candidateLight = binLight[b] / binWeight[b];
+    // Avoid muddy brown/olive secondary collisions when vibrant hues exist
+    const muddyPenalty =
+      candidateHue >= 22 && candidateHue <= 68 && (candidateSat < 0.45 || candidateLight < 0.42)
+        ? 0.45
+        : 1.0;
+    const score = binWeight[b] * muddyPenalty;
+    if (hueDistanceDeg(pH, candidateHue) >= 36 && score > maxSecondaryWeight) {
+      maxSecondaryWeight = score;
       secondaryBin = b;
     }
   }
@@ -203,13 +253,15 @@ function computePaletteFromPixels(data: Uint8ClampedArray): AccentPalette {
   let sL: number;
 
   if (secondaryBin !== -1 && maxSecondaryWeight > 0) {
+    const bw = binWeight[secondaryBin];
     const secHueRaw =
       (Math.atan2(binSin[secondaryBin], binCos[secondaryBin]) * 180) / Math.PI;
-    const secSatRaw = binSat[secondaryBin] / maxSecondaryWeight;
-    const secLightRaw = binLight[secondaryBin] / maxSecondaryWeight;
+    const secSatRaw = binSat[secondaryBin] / bw;
+    const secLightRaw = binLight[secondaryBin] / bw;
     [sH, sS, sL] = clampHslForBlackStage(secHueRaw, secSatRaw, secLightRaw);
   } else {
-    [sH, sS, sL] = clampHslForBlackStage(pH + 45, pS, pL);
+    // Single-hue cover: synthesize a tasteful analogous secondary (+44° wrap)
+    [sH, sS, sL] = clampSynthesizedSecondaryHsl(pH + 44, pS);
   }
 
   const [pr, pg, pb] = hslToRgb(pH, pS, pL);

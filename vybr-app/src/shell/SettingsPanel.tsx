@@ -1060,6 +1060,29 @@ export function SettingsPanel({
             />
           </div>
 
+          <div className="lg-row" style={{ alignItems: "flex-start", gap: "12px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+              <span className="lg-label">Chorus Intensity Lift</span>
+              <span
+                style={{
+                  fontSize: "10.5px",
+                  color: "rgba(255, 255, 255, 0.48)",
+                  lineHeight: 1.3,
+                }}
+              >
+                Subtly boosts ambient glow during repeated hooks &amp; choruses
+              </span>
+            </div>
+            <MacToggleSwitch
+              label="Chorus Intensity Lift"
+              checked={settings.chorusLiftEnabled}
+              accent={accent}
+              onChange={(chorusLiftEnabled) =>
+                onUpdateSettings((prev) => ({ ...prev, chorusLiftEnabled }))
+              }
+            />
+          </div>
+
           <div className="lg-row">
             <span className="lg-label">Global Offset</span>
             <div className="lg-stepper">

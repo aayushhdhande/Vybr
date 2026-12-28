@@ -56,6 +56,9 @@ import "@fontsource/syne/600.css";
 import "@fontsource/syne/700.css";
 import "@fontsource/syne/800.css";
 
+import "@fontsource/silkscreen/400.css";
+import "@fontsource/silkscreen/700.css";
+
 import type { StyleId } from "../types/vybr";
 
 export type FontId =
@@ -68,7 +71,8 @@ export type FontId =
   | "futura"
   | "didot"
   | "mono"
-  | "syne";
+  | "syne"
+  | "silkscreen";
 
 export interface FontEntry {
   id: FontId;
@@ -149,6 +153,13 @@ export const FONT_REGISTRY: ReadonlyArray<FontEntry> = [
     stack: '"Syne", "Archivo", "Segoe UI", sans-serif',
     hint: "Bold wide poster display",
   },
+  {
+    id: "silkscreen",
+    label: "Pixel",
+    shortName: "Silkscreen",
+    stack: '"Silkscreen", "JetBrains Mono", monospace',
+    hint: "Retro 8-bit pixel display",
+  },
 ];
 
 const FONT_BY_ID = new Map<FontId, FontEntry>(
@@ -170,6 +181,7 @@ export const STYLE_DEFAULT_FONT: Record<StyleId, Exclude<FontId, "auto">> = {
   web: "helvetica",
   cutout: "helvetica",
   wall: "new-york",
+  "pixel-poster": "silkscreen",
   messages: "sf-pro",
   "native-map": "sf-pro",
   "native-money": "sf-pro",
@@ -272,6 +284,8 @@ export function preloadBundledFonts(): void {
     '800 16px "Bricolage Grotesque"',
     '700 16px "Syne"',
     '800 16px "Syne"',
+    '400 16px "Silkscreen"',
+    '700 16px "Silkscreen"',
   ];
   for (const spec of specs) {
     void document.fonts.load(spec).catch(() => {});

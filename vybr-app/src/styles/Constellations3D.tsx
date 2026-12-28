@@ -119,6 +119,8 @@ interface FadingClusterSnapshot {
 
 interface SpriteSet {
   primaryHex: string;
+  secondaryHex: string;
+  secondaryRgb: Rgb;
   legiblePrimaryHex: string;
   activeTextHex: string;
   primary: HTMLCanvasElement;
@@ -885,6 +887,8 @@ export const Constellations3D: FC<RendererProps> = (props) => {
 
     let sprites: SpriteSet = {
       primaryHex: propsRef.current.palette.primary,
+      secondaryHex: propsRef.current.palette.secondary,
+      secondaryRgb: parseHexRgb(propsRef.current.palette.secondary),
       legiblePrimaryHex: ensureLegibleTextHex(propsRef.current.palette.primary),
       activeTextHex: tintWhiteTowardHex(
         ensureLegibleTextHex(propsRef.current.palette.primary),
@@ -908,10 +912,13 @@ export const Constellations3D: FC<RendererProps> = (props) => {
 
     const rebuildSprites = () => {
       const pHex = propsRef.current.palette.primary;
-      if (sprites.primaryHex === pHex) return;
+      const sHex = propsRef.current.palette.secondary;
+      if (sprites.primaryHex === pHex && sprites.secondaryHex === sHex) return;
       const legible = ensureLegibleTextHex(pHex);
       sprites = {
         primaryHex: pHex,
+        secondaryHex: sHex,
+        secondaryRgb: parseHexRgb(sHex),
         legiblePrimaryHex: legible,
         activeTextHex: tintWhiteTowardHex(legible, 0.18),
         primary: createGlowSprite(pHex),
@@ -1177,7 +1184,10 @@ export const Constellations3D: FC<RendererProps> = (props) => {
 
         ctx.globalCompositeOperation = "source-over";
         ctx.lineWidth = prog < 1 || recency === 0 ? 1.2 : 1.05;
-        ctx.strokeStyle = `rgba(235, 240, 255, ${(lineBaseAlpha * layerAlpha).toFixed(3)})`;
+        const sr = Math.round(235 + (sprites.secondaryRgb.r - 235) * 0.42);
+        const sg = Math.round(240 + (sprites.secondaryRgb.g - 240) * 0.42);
+        const sb = Math.round(255 + (sprites.secondaryRgb.b - 255) * 0.42);
+        ctx.strokeStyle = `rgba(${sr}, ${sg}, ${sb}, ${(lineBaseAlpha * layerAlpha).toFixed(3)})`;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(tipX, tipY);

@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { HostStatusCard } from "./components/HostStatusCard";
+import { computeInstrumentalGap } from "./components/InstrumentalBreak";
+import { detectChorusLines } from "./core/chorusDetector";
 import {
+  applyPaletteCssVars,
   extractAlbumPalette,
   FALLBACK_PALETTE,
 } from "./core/colorExtractor";
+import { captureLyricPoster } from "./core/posterSnapshot";
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_PLAYBACK } from "./core/demoTrack";
 import {
   clearLyricsCacheForTrack,
@@ -140,6 +144,13 @@ function VybrStageApp({
   });
   const [stageTime, setStageTime] = useState(0);
   const [touchWakeSignal, setTouchWakeSignal] = useState(0);
+  const [isCapturingPoster, setIsCapturingPoster] = useState(false);
+  const [posterFlash, setPosterFlash] = useState(false);
+  const [posterToast, setPosterToast] = useState<string | null>(null);
+  const appRootRef = useRef<HTMLElement | null>(null);
+  const isCapturingPosterRef = useRef(false);
+  const posterFlashTimerRef = useRef<number | null>(null);
+  const posterToastTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; active: boolean }>({
     x: 0,
     y: 0,
@@ -187,6 +198,10 @@ function VybrStageApp({
   const activeLyrics = isDemoMode ? DEMO_LYRICS : liveLyrics;
   const baseAlbumPalette = isDemoMode ? DEMO_PALETTE : albumPalette;
   const effectivePalette = resolveEffectivePalette(settings, baseAlbumPalette);
+
+  useEffect(() => {
+    applyPaletteCssVars(effectivePalette);
+  }, [effectivePalette]);
 
   demoModeRef.current = isDemoMode;
   demoPlayingRef.current = demoIsPlaying;
@@ -553,6 +568,12 @@ function VybrStageApp({
     return () => {
       if (lyricsWaitTimerRef.current !== null) {
         window.clearTimeout(lyricsWaitTimerRef.current);
+      }
+      if (posterFlashTimerRef.current !== null) {
+        window.clearTimeout(posterFlashTimerRef.current);
+      }
+      if (posterToastTimerRef.current !== null) {
+        window.clearTimeout(posterToastTimerRef.current);
       }
     };
   }, []);
@@ -959,12 +980,63 @@ function VybrStageApp({
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   };
 
+  const handleCapturePoster = useCallback(() => {
+    const rootEl = appRootRef.current;
+    if (!rootEl || isCapturingPosterRef.current) return;
+
+    isCapturingPosterRef.current = true;
+    setIsCapturingPoster(true);
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!settings.lightweightMode && !prefersReduced) {
+      setPosterFlash(true);
+      if (posterFlashTimerRef.current !== null) {
+        window.clearTimeout(posterFlashTimerRef.current);
+      }
+      posterFlashTimerRef.current = window.setTimeout(() => {
+        posterFlashTimerRef.current = null;
+        setPosterFlash(false);
+      }, 110);
+    }
+
+    void captureLyricPoster({
+      rootEl,
+      trackTitle: activePlayback.title,
+      trackArtist: activePlayback.artist,
+      artworkUrl: activePlayback.artworkUrl,
+      styleId: settings.activeStyle,
+    })
+      .then(() => {
+        setPosterToast("Poster saved");
+      })
+      .catch((err) => {
+        console.warn("[vybr-snapshot] Failed to capture lyric poster:", err);
+        setPosterToast("Snapshot failed");
+      })
+      .finally(() => {
+        isCapturingPosterRef.current = false;
+        setIsCapturingPoster(false);
+        if (posterToastTimerRef.current !== null) {
+          window.clearTimeout(posterToastTimerRef.current);
+        }
+        posterToastTimerRef.current = window.setTimeout(() => {
+          posterToastTimerRef.current = null;
+          setPosterToast(null);
+        }, 1600);
+      });
+  }, [
+    activePlayback.title,
+    activePlayback.artist,
+    activePlayback.artworkUrl,
+    settings.activeStyle,
+    settings.lightweightMode,
+  ]);
+
   // Global keyboard shortcuts (strictly isolated from modifiers, inputs, and open Settings)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) {
-        return;
-      }
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;
       if (
@@ -973,6 +1045,25 @@ function VybrStageApp({
         tag === "SELECT" ||
         target?.isContentEditable
       ) {
+        return;
+      }
+
+      // Ctrl+Shift+S / Cmd+Shift+S -> 1-click lyric poster snapshot.
+      // Checked BEFORE the modifier bailout so it never collides with Shift+S or S.
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.shiftKey &&
+        !event.altKey &&
+        (event.key === "s" || event.key === "S")
+      ) {
+        event.preventDefault();
+        if (!event.repeat) {
+          handleCapturePoster();
+        }
+        return;
+      }
+
+      if (event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
 
@@ -1057,7 +1148,7 @@ function VybrStageApp({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleTogglePlay, handleToggleFullscreen, handleSyncToFirstLine, isSettingsOpen, isStylesOpen, isFullscreen, viewMode, activeTrackKey]);
+  }, [handleTogglePlay, handleToggleFullscreen, handleSyncToFirstLine, handleCapturePoster, isSettingsOpen, isStylesOpen, isFullscreen, viewMode, activeTrackKey]);
 
   const isPhraseStart =
     activeIndices.line >= 0 &&
@@ -1176,6 +1267,42 @@ function VybrStageApp({
   const isSyncingLyrics =
     lyricsLoading && !isDemoMode && Boolean(activePlayback.title);
 
+  // Detect repeated hook/chorus sections ONCE per loaded lyrics array
+  const chorusLineSet = useMemo(
+    () => detectChorusLines(activeLyrics.lines),
+    [activeLyrics.lines],
+  );
+
+  const isInstrumentalBreakNow = useMemo(() => {
+    if (activeLyrics.lines.length === 0) return false;
+    return (
+      computeInstrumentalGap(
+        activeLyrics.lines,
+        stageTime,
+        activeIndices.line,
+        activePlayback.duration,
+      ) !== null
+    );
+  }, [activeLyrics.lines, stageTime, activeIndices.line, activePlayback.duration]);
+
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  const isChorusActive =
+    settings.chorusLiftEnabled &&
+    !settings.lightweightMode &&
+    !prefersReducedMotion &&
+    activePlayback.isPlaying &&
+    !isInstrumentalBreakNow &&
+    activeIndices.line >= 0 &&
+    chorusLineSet.has(activeIndices.line);
+
+  const isLockedNativeStyle =
+    settings.activeStyle === "messages" ||
+    settings.activeStyle === "native-map" ||
+    settings.activeStyle === "native-money";
+
   const hasNoLyrics =
     !isDemoMode &&
     Boolean(activePlayback.title) &&
@@ -1232,8 +1359,15 @@ function VybrStageApp({
 
   return (
     <main
+      ref={appRootRef}
       className="vybr-app-root"
       data-lightweight={settings.lightweightMode ? "true" : undefined}
+      data-chorus={isChorusActive ? "true" : "false"}
+      style={
+        {
+          "--vybr-chorus-lift": isChorusActive ? "1" : "0",
+        } as CSSProperties
+      }
     >
       {/* 1. Single-Screen View with smooth slide transitions during large instrumental gaps */}
       {viewMode === "lyrics" ? (
@@ -1355,6 +1489,9 @@ function VybrStageApp({
       )}
 
       {/* 2. Lumn 2-Layer Asymmetric Screen-Perimeter Neon Border */}
+      {!isLockedNativeStyle && (
+        <div className="vybr-chorus-ambient" aria-hidden="true" />
+      )}
       <NeonBorder
         settings={settings}
         palette={effectivePalette}
@@ -1362,6 +1499,7 @@ function VybrStageApp({
         pulseTrigger={pulseTrigger}
         trackKey={activePlayback.videoId}
         isPhraseStart={isPhraseStart}
+        chorusActive={isChorusActive}
       />
 
       {/* 3. Auto-Hiding Frosted Liquid Glass Dynamic Island Pill */}
@@ -1406,11 +1544,13 @@ function VybrStageApp({
         isModalOpen={isSettingsOpen || isStylesOpen}
         isStylesOpen={isStylesOpen}
         touchWakeSignal={touchWakeSignal}
+        isCapturingPoster={isCapturingPoster}
         onSelectStyle={handleManualStyleSelect}
         onOpenStyles={handleOpenStyles}
         onUpdateSettings={handleUpdateSettings}
         onSetAutoStyleMode={handleSetAutoStyleMode}
         onChangeTrackOffset={handleChangeTrackOffset}
+        onCapturePoster={handleCapturePoster}
       />
 
       {/* 3C. Shared Visual Style Selector (triggered by Top Island or Bottom Dock) */}
@@ -1466,6 +1606,7 @@ function VybrStageApp({
       {/* 4B. Subtle Transient Smart Auto Toast Pill (2.5s) */}
       {smartToast && !settings.lightweightMode && (
         <div
+          data-snapshot-ignore="true"
           aria-live="polite"
           style={{
             position: "fixed",
@@ -1491,6 +1632,54 @@ function VybrStageApp({
           }}
         >
           {smartToast}
+        </div>
+      )}
+
+      {/* 4C. Subtle 110ms Camera Shutter Flash (excluded from snapshots & Eco/reduced motion) */}
+      {posterFlash && (
+        <div
+          data-snapshot-ignore="true"
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "#FFFFFF",
+            opacity: 0.14,
+            pointerEvents: "none",
+            zIndex: 90,
+            transition: "opacity 110ms ease-out",
+          }}
+        />
+      )}
+
+      {/* 4D. Minimal Glass Toast Pill for Poster Snapshot */}
+      {posterToast && (
+        <div
+          data-snapshot-ignore="true"
+          aria-live="polite"
+          style={{
+            position: "fixed",
+            bottom: "calc(var(--safe-bottom, 0px) + 76px)",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 91,
+            pointerEvents: "none",
+            padding: "6px 14px",
+            borderRadius: "999px",
+            background: "rgba(16, 16, 20, 0.84)",
+            backdropFilter: settings.lightweightMode ? undefined : "blur(16px) saturate(1.3)",
+            WebkitBackdropFilter: settings.lightweightMode ? undefined : "blur(16px) saturate(1.3)",
+            border: "1px solid rgba(255, 255, 255, 0.12)",
+            boxShadow:
+              "0 10px 28px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.14)",
+            color: "rgba(255, 255, 255, 0.92)",
+            fontSize: "11.5px",
+            fontWeight: 500,
+            letterSpacing: "0.01em",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {posterToast}
         </div>
       )}
 

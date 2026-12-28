@@ -1,5 +1,5 @@
 import { type FC, useEffect, useRef } from "react";
-import type { ArtworkStyleId, MicrodotsSubMode } from "../types/vybr";
+import type { AccentPalette, ArtworkStyleId, MicrodotsSubMode } from "../types/vybr";
 
 export interface CoverArtCanvasProps {
   artworkUrl: string | null;
@@ -7,8 +7,29 @@ export interface CoverArtCanvasProps {
   microdotsMode: MicrodotsSubMode;
   isPlaying: boolean;
   pulseTrigger?: string | number;
+  palette?: AccentPalette;
   className?: string;
   onFallback?: () => void;
+}
+
+function parseHexRgbTuple(hex: string | undefined, fallback: [number, number, number]): [number, number, number] {
+  if (!hex) return fallback;
+  const cleaned = hex.trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    return [
+      parseInt(cleaned[0] + cleaned[0], 16),
+      parseInt(cleaned[1] + cleaned[1], 16),
+      parseInt(cleaned[2] + cleaned[2], 16),
+    ];
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return [
+      parseInt(cleaned.slice(0, 2), 16),
+      parseInt(cleaned.slice(2, 4), 16),
+      parseInt(cleaned.slice(4, 6), 16),
+    ];
+  }
+  return fallback;
 }
 
 const DPR_CAP = 1.5;
@@ -174,6 +195,7 @@ export const CoverArtCanvas: FC<CoverArtCanvasProps> = ({
   microdotsMode,
   isPlaying,
   pulseTrigger,
+  palette,
   className,
   onFallback,
 }) => {
@@ -181,11 +203,13 @@ export const CoverArtCanvas: FC<CoverArtCanvasProps> = ({
   const styleRef = useRef(style);
   const microdotsModeRef = useRef(microdotsMode);
   const isPlayingRef = useRef(isPlaying);
+  const paletteRef = useRef(palette);
   const onFallbackRef = useRef(onFallback);
 
   styleRef.current = style;
   microdotsModeRef.current = microdotsMode;
   isPlayingRef.current = isPlaying;
+  paletteRef.current = palette;
   onFallbackRef.current = onFallback;
 
   const beatRef = useRef(0);
@@ -385,6 +409,7 @@ export const CoverArtCanvas: FC<CoverArtCanvasProps> = ({
 
         let radBoost = 1;
         let brightBoost = 1;
+        let ringBlend = 0;
         if (mode === "bloom" && ring.active) {
           const dx = dots.homeX[i] - half;
           const dy = dots.homeY[i] - half;
@@ -394,6 +419,7 @@ export const CoverArtCanvas: FC<CoverArtCanvasProps> = ({
             const wave = 1 - diff / 28;
             radBoost = 1 + wave * 0.48;
             brightBoost = 1 + wave * 0.42;
+            ringBlend = wave * 0.34;
             fx += (dx / distCenter) * wave * 280;
             fy += (dy / distCenter) * wave * 280;
           }
@@ -412,22 +438,45 @@ export const CoverArtCanvas: FC<CoverArtCanvasProps> = ({
         if (m > maxMotion) maxMotion = m;
 
         const rad = dots.baseRadius[i] * radBoost;
-        const cr = Math.min(255, Math.round(dots.r[i] * brightBoost));
-        const cg = Math.min(255, Math.round(dots.g[i] * brightBoost));
-        const cb = Math.min(255, Math.round(dots.b[i] * brightBoost));
+        let cr = Math.min(255, Math.round(dots.r[i] * brightBoost));
+        let cg = Math.min(255, Math.round(dots.g[i] * brightBoost));
+        let cb = Math.min(255, Math.round(dots.b[i] * brightBoost));
+        if (ringBlend > 0.01 && paletteRef.current) {
+          const tSec = Math.min(1, ring.radius / Math.max(1, maxR));
+          const [pr, pg, pb] = parseHexRgbTuple(paletteRef.current.primary, [cr, cg, cb]);
+          const [sr, sg, sb] = parseHexRgbTuple(paletteRef.current.secondary, [pr, pg, pb]);
+          const tr = pr + (sr - pr) * tSec;
+          const tg = pg + (sg - pg) * tSec;
+          const tb = pb + (sb - pb) * tSec;
+          cr = Math.min(255, Math.round(cr + (tr - cr) * ringBlend));
+          cg = Math.min(255, Math.round(cg + (tg - cg) * ringBlend));
+          cb = Math.min(255, Math.round(cb + (tb - cb) * ringBlend));
+        }
         ctx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
         ctx.beginPath();
         ctx.arc(dots.x[i], dots.y[i], rad, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Draw fading Nodes trail
+      // Draw fading Nodes trail (smoothly gradient-blended primary -> secondary)
       if (mode === "nodes" && nodeLinks.length > 0) {
+        const pal = paletteRef.current;
+        const [pr, pg, pb] = parseHexRgbTuple(pal?.primary, [255, 255, 255]);
+        const [sr, sg, sb] = parseHexRgbTuple(pal?.secondary, [pr, pg, pb]);
         ctx.lineWidth = 1.4;
         ctx.lineCap = "round";
         for (let i = nodeLinks.length - 1; i >= 0; i -= 1) {
           const lk = nodeLinks[i];
-          ctx.strokeStyle = `rgba(${lk.r}, ${lk.g}, ${lk.b}, ${lk.alpha.toFixed(3)})`;
+          const grad = pal
+            ? ctx.createLinearGradient(lk.x0, lk.y0, lk.x1, lk.y1)
+            : null;
+          if (grad) {
+            grad.addColorStop(0, `rgba(${pr}, ${pg}, ${pb}, ${lk.alpha.toFixed(3)})`);
+            grad.addColorStop(1, `rgba(${sr}, ${sg}, ${sb}, ${lk.alpha.toFixed(3)})`);
+            ctx.strokeStyle = grad;
+          } else {
+            ctx.strokeStyle = `rgba(${lk.r}, ${lk.g}, ${lk.b}, ${lk.alpha.toFixed(3)})`;
+          }
           ctx.beginPath();
           ctx.moveTo(lk.x0, lk.y0);
           ctx.lineTo(lk.x1, lk.y1);

@@ -215,8 +215,9 @@
   height: 5px;
   border-radius: 50%;
   transform: translateX(-50%);
-  background: var(--fr-accent, #ffffff);
-  opacity: 0.65;
+  background: var(--fr-secondary, var(--fr-accent, #ffffff));
+  box-shadow: 0 0 6px var(--fr-secondary-glow, transparent);
+  opacity: 0.72;
 }
 
 /* Lightweight / reduced motion overrides */

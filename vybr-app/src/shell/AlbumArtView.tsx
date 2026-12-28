@@ -229,6 +229,7 @@ export const AlbumArtView: FC<AlbumArtViewProps> = ({
               microdotsMode={microdotsMode}
               isPlaying={isPlaying}
               pulseTrigger={pulseTrigger}
+              palette={palette}
               className="vybr-album-cover"
               onFallback={() => setCanvasCorsFailed(true)}
             />

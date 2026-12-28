@@ -204,7 +204,7 @@ function initWebGL(canvas: HTMLCanvasElement): GlResources | null {
     alpha: false,
     antialias: true,
     premultipliedAlpha: true,
-    preserveDrawingBuffer: false,
+    preserveDrawingBuffer: true,
   });
   if (!gl) return null;
 
