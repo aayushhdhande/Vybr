@@ -11,6 +11,7 @@ import {
   FALLBACK_PALETTE,
 } from "./core/colorExtractor";
 import { captureLyricPoster } from "./core/posterSnapshot";
+import { normalizeTrackKey, recordRecentTrack } from "./core/recentTracks";
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_PLAYBACK } from "./core/demoTrack";
 import {
   clearLyricsCacheForTrack,
@@ -119,6 +120,13 @@ function VybrStageApp({
   }, []);
 
   const [settings, setSettings] = useState<VybrSettings>(() => loadSettings());
+  const [renderedStyle, setRenderedStyle] = useState<StyleId>(settings.activeStyle);
+  const [transitionPhase, setTransitionPhase] = useState<"idle" | "out" | "in">("idle");
+  const transitionPhaseRef = useRef<"idle" | "out" | "in">("idle");
+  transitionPhaseRef.current = transitionPhase;
+  const transitionOutTimerRef = useRef<number | null>(null);
+  const transitionInTimerRef = useRef<number | null>(null);
+  const transitionRafRef = useRef<number | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isStylesOpen, setIsStylesOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -577,6 +585,53 @@ function VybrStageApp({
       }
     };
   }, []);
+
+  const lastActiveTrackRef = useRef<{
+    key: string;
+    title: string;
+    artist: string;
+    artworkUrl: string | null;
+    startedAt: number;
+  } | null>(null);
+  const [recentTracksVersion, setRecentTracksVersion] = useState(0);
+
+  // Record finished live tracks inside App.tsx so switching to Vinyl Desk later
+  // already shows your real past album covers stacked beside the lamp.
+  // Ignores tracks without artwork, Demo Mode, and rapid < 2s skips.
+  useEffect(() => {
+    if (isDemoMode) return;
+    const title = livePlayback.title.trim();
+    const artist = livePlayback.artist.trim();
+    const artworkUrl = livePlayback.artworkUrl;
+    const nextKey = normalizeTrackKey(title, artist);
+    if (!nextKey) return;
+
+    const prev = lastActiveTrackRef.current;
+    const now = performance.now();
+
+    if (!prev) {
+      lastActiveTrackRef.current = { key: nextKey, title, artist, artworkUrl, startedAt: now };
+      return;
+    }
+
+    if (prev.key === nextKey) {
+      if (!prev.artworkUrl && artworkUrl) {
+        prev.artworkUrl = artworkUrl;
+      }
+      return;
+    }
+
+    const dwelledMs = now - prev.startedAt;
+    if (dwelledMs >= 2000 && prev.artworkUrl) {
+      recordRecentTrack(
+        { title: prev.title, artist: prev.artist, artworkUrl: prev.artworkUrl },
+        { title, artist },
+      );
+      setRecentTracksVersion((v) => v + 1);
+    }
+
+    lastActiveTrackRef.current = { key: nextKey, title, artist, artworkUrl, startedAt: now };
+  }, [isDemoMode, livePlayback.title, livePlayback.artist, livePlayback.artworkUrl]);
 
   // Extract album-art palette whenever artworkUrl changes (stale-request safe)
   useEffect(() => {
@@ -1289,6 +1344,103 @@ function VybrStageApp({
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+  const clearStyleTransition = useCallback(() => {
+    if (transitionOutTimerRef.current !== null) {
+      window.clearTimeout(transitionOutTimerRef.current);
+      transitionOutTimerRef.current = null;
+    }
+    if (transitionInTimerRef.current !== null) {
+      window.clearTimeout(transitionInTimerRef.current);
+      transitionInTimerRef.current = null;
+    }
+    if (transitionRafRef.current !== null) {
+      cancelAnimationFrame(transitionRafRef.current);
+      transitionRafRef.current = null;
+    }
+  }, []);
+
+  // Smooth GPU-composited style dissolve (~235ms: 75ms out -> swap -> 160ms in).
+  // Strictly single-mounted (never runs two Canvas/WebGL styles simultaneously).
+  useEffect(() => {
+    if (settings.activeStyle === renderedStyle) {
+      return;
+    }
+
+    clearStyleTransition();
+
+    if (settings.lightweightMode || prefersReducedMotion) {
+      setRenderedStyle(settings.activeStyle);
+      setTransitionPhase("idle");
+      return;
+    }
+
+    const enterNewStyle = (target: StyleId) => {
+      setRenderedStyle(target);
+      transitionRafRef.current = requestAnimationFrame(() => {
+        transitionRafRef.current = null;
+        setTransitionPhase("in");
+        transitionInTimerRef.current = window.setTimeout(() => {
+          transitionInTimerRef.current = null;
+          setTransitionPhase("idle");
+        }, 160);
+      });
+    };
+
+    // Rapid-tap safety: if already fading out, swap immediately to latest target
+    if (transitionPhaseRef.current === "out") {
+      enterNewStyle(settings.activeStyle);
+      return;
+    }
+
+    setTransitionPhase("out");
+    const targetStyle = settings.activeStyle;
+    transitionOutTimerRef.current = window.setTimeout(() => {
+      transitionOutTimerRef.current = null;
+      enterNewStyle(targetStyle);
+    }, 75);
+  }, [
+    settings.activeStyle,
+    renderedStyle,
+    settings.lightweightMode,
+    prefersReducedMotion,
+    clearStyleTransition,
+  ]);
+
+  useEffect(() => clearStyleTransition, [clearStyleTransition]);
+
+  const effectiveStageSettings = useMemo(
+    () =>
+      renderedStyle === settings.activeStyle
+        ? settings
+        : { ...settings, activeStyle: renderedStyle },
+    [settings, renderedStyle],
+  );
+
+  const stageDissolveStyle: CSSProperties =
+    transitionPhase === "out"
+      ? {
+          position: "absolute",
+          inset: 0,
+          opacity: 0,
+          transform: "scale(0.992)",
+          transition: "opacity 75ms ease-out, transform 75ms ease-out",
+          willChange: "opacity, transform",
+        }
+      : transitionPhase === "in"
+        ? {
+            position: "absolute",
+            inset: 0,
+            opacity: 1,
+            transform: "scale(1)",
+            transition:
+              "opacity 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1)",
+            willChange: "opacity, transform",
+          }
+        : {
+            position: "absolute",
+            inset: 0,
+          };
+
   const isChorusActive =
     settings.chorusLiftEnabled &&
     !settings.lightweightMode &&
@@ -1298,10 +1450,13 @@ function VybrStageApp({
     activeIndices.line >= 0 &&
     chorusLineSet.has(activeIndices.line);
 
+  const isVinylDesk = renderedStyle === "vinyl-desk";
+
   const isLockedNativeStyle =
-    settings.activeStyle === "messages" ||
-    settings.activeStyle === "native-map" ||
-    settings.activeStyle === "native-money";
+    renderedStyle === "messages" ||
+    renderedStyle === "native-map" ||
+    renderedStyle === "native-money" ||
+    isVinylDesk;
 
   const hasNoLyrics =
     !isDemoMode &&
@@ -1309,7 +1464,11 @@ function VybrStageApp({
     !lyricsLoading &&
     activeLyrics.lines.length === 0;
 
-  const showAlbumArtOverlay = isSyncingLyrics || hasNoLyrics;
+  // Exclusive Vinyl Desk bypass: only when a track is actually loaded/connected.
+  // All other 19 styles keep their exact existing no-lyrics / loading / InstrumentalBreak behavior.
+  const hasActiveTrack = isDemoMode || Boolean(activePlayback.title.trim());
+  const isVinylDeskBypass = isVinylDesk && hasActiveTrack;
+  const showAlbumArtOverlay = !isVinylDeskBypass && (isSyncingLyrics || hasNoLyrics);
 
   // Unmount hidden AlbumArtView / CoverArtCanvas after its 620ms slide-out finishes
   // so zero canvases, observers, or decoded artwork grids sit idle in RAM during lyrics.
@@ -1391,22 +1550,28 @@ function VybrStageApp({
             onPointerCancel={handleStagePointerCancel}
           >
             {!showAlbumArtOverlay && (
-              <StyleStage
-                videoId={activePlayback.videoId}
-                currentTime={stageTime}
-                isPlaying={activePlayback.isPlaying}
-                lines={activeLyrics.lines}
-                activeLineIndex={activeIndices.line}
-                activeWordIndex={activeIndices.word}
-                palette={effectivePalette}
-                settings={settings}
-                lyricsStatusLabel={lyricsStatusLabel}
-                isWaitingForTrack={!activePlayback.title}
-                trackTitle={activePlayback.title}
-                trackArtist={activePlayback.artist}
-                trackDuration={activePlayback.duration}
-                trackArtworkUrl={activePlayback.artworkUrl}
-              />
+              <div style={stageDissolveStyle}>
+                <StyleStage
+                  videoId={activePlayback.videoId}
+                  currentTime={stageTime}
+                  isPlaying={activePlayback.isPlaying}
+                  lines={activeLyrics.lines}
+                  activeLineIndex={activeIndices.line}
+                  activeWordIndex={activeIndices.word}
+                  palette={effectivePalette}
+                  settings={effectiveStageSettings}
+                  lyricsStatusLabel={lyricsStatusLabel}
+                  isWaitingForTrack={!activePlayback.title}
+                  trackTitle={activePlayback.title}
+                  trackArtist={activePlayback.artist}
+                  trackDuration={activePlayback.duration}
+                  trackArtworkUrl={activePlayback.artworkUrl}
+                  isLoadingLyrics={isSyncingLyrics}
+                  isInstrumentalBreak={isInstrumentalBreakNow}
+                  chorusActive={isChorusActive}
+                  recentTracksVersion={recentTracksVersion}
+                />
+              </div>
             )}
           </div>
 
@@ -1466,41 +1631,49 @@ function VybrStageApp({
             onPointerUp={handleStagePointerUp}
             onPointerCancel={handleStagePointerCancel}
           >
-            <StyleStage
-              videoId={activePlayback.videoId}
-              currentTime={stageTime}
-              isPlaying={activePlayback.isPlaying}
-              lines={activeLyrics.lines}
-              activeLineIndex={activeIndices.line}
-              activeWordIndex={activeIndices.word}
-              palette={effectivePalette}
-              settings={settings}
-              lyricsStatusLabel={lyricsStatusLabel}
-              isWaitingForTrack={!activePlayback.title}
-              trackTitle={activePlayback.title}
-              trackArtist={activePlayback.artist}
-              trackDuration={activePlayback.duration}
-              trackArtworkUrl={activePlayback.artworkUrl}
-            />
+            <div style={stageDissolveStyle}>
+              <StyleStage
+                videoId={activePlayback.videoId}
+                currentTime={stageTime}
+                isPlaying={activePlayback.isPlaying}
+                lines={activeLyrics.lines}
+                activeLineIndex={activeIndices.line}
+                activeWordIndex={activeIndices.word}
+                palette={effectivePalette}
+                settings={effectiveStageSettings}
+                lyricsStatusLabel={lyricsStatusLabel}
+                isWaitingForTrack={!activePlayback.title}
+                trackTitle={activePlayback.title}
+                trackArtist={activePlayback.artist}
+                trackDuration={activePlayback.duration}
+                trackArtworkUrl={activePlayback.artworkUrl}
+                isLoadingLyrics={isSyncingLyrics}
+                isInstrumentalBreak={isInstrumentalBreakNow}
+                chorusActive={isChorusActive}
+                recentTracksVersion={recentTracksVersion}
+              />
+            </div>
           </div>
         </div>
       ) : (
         <AlbumArtView {...sharedAlbumArtProps} />
       )}
 
-      {/* 2. Lumn 2-Layer Asymmetric Screen-Perimeter Neon Border */}
+      {/* 2. Lumn 2-Layer Asymmetric Screen-Perimeter Neon Border (suppressed on locked warm Vinyl Desk) */}
       {!isLockedNativeStyle && (
         <div className="vybr-chorus-ambient" aria-hidden="true" />
       )}
-      <NeonBorder
-        settings={settings}
-        palette={effectivePalette}
-        isPlaying={activePlayback.isPlaying}
-        pulseTrigger={pulseTrigger}
-        trackKey={activePlayback.videoId}
-        isPhraseStart={isPhraseStart}
-        chorusActive={isChorusActive}
-      />
+      {!isVinylDesk && (
+        <NeonBorder
+          settings={settings}
+          palette={effectivePalette}
+          isPlaying={activePlayback.isPlaying}
+          pulseTrigger={pulseTrigger}
+          trackKey={activePlayback.videoId}
+          isPhraseStart={isPhraseStart}
+          chorusActive={isChorusActive}
+        />
+      )}
 
       {/* 3. Auto-Hiding Frosted Liquid Glass Dynamic Island Pill */}
       <DynamicIsland
@@ -1523,8 +1696,6 @@ function VybrStageApp({
         onPrev={handlePrev}
         onNext={handleNext}
         onSeek={handleSeek}
-        onChangeStyle={handleManualStyleSelect}
-        onOpenStyles={handleOpenStyles}
         onChangeTrackOffset={handleChangeTrackOffset}
         onSyncToFirstLine={handleSyncToFirstLine}
         onCycleAltSync={handleCycleAltSync}

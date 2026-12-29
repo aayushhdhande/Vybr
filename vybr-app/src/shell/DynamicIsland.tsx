@@ -1,7 +1,6 @@
 import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
   memo,
   useCallback,
   useEffect,
@@ -9,12 +8,10 @@ import {
   useState,
 } from "react";
 import type { LyricsMatchInfo } from "../core/lyricsEngine";
-import { STYLE_OPTIONS } from "../core/settingsStore";
 import { isTauriRuntime } from "../core/transport";
 import type {
   AccentPalette,
   PlaybackState,
-  StyleId,
   VybrSettings,
 } from "../types/vybr";
 import "./DynamicIsland.css";
@@ -39,8 +36,6 @@ export interface DynamicIslandProps {
   onPrev: () => void;
   onNext: () => void;
   onSeek: (time: number) => void;
-  onChangeStyle: (style: StyleId) => void;
-  onOpenStyles: () => void;
   onChangeTrackOffset: (offsetSec: number) => void;
   onSyncToFirstLine: () => void;
   onCycleAltSync: () => void;
@@ -83,8 +78,6 @@ export const DynamicIsland = memo(function DynamicIsland({
   onPrev,
   onNext,
   onSeek,
-  onChangeStyle,
-  onOpenStyles,
   onChangeTrackOffset,
   onSyncToFirstLine,
   onCycleAltSync,
@@ -116,7 +109,6 @@ export const DynamicIsland = memo(function DynamicIsland({
   const lastTouchWakeRef = useRef(touchWakeSignal);
   const isExpandedRef = useRef(isExpanded);
   const lastTimePaintSecRef = useRef(-1);
-  const lastWheelTsRef = useRef(0);
 
   isExpandedRef.current = isExpanded;
   isSettingsOpenRef.current = isSettingsOpen;
@@ -366,39 +358,7 @@ export const DynamicIsland = memo(function DynamicIsland({
     scheduleCompact(4500);
   };
 
-  // Cycle pinned favorites (falls back to all styles if < 2 pinned)
-  const getCycleList = useCallback((): StyleId[] => {
-    if (settings.pinnedStyles.length >= 2) {
-      return settings.pinnedStyles;
-    }
-    return STYLE_OPTIONS.map((s) => s.id);
-  }, [settings.pinnedStyles]);
-
-  const cyclePinnedStyle = useCallback(
-    (dir: 1 | -1) => {
-      const list = getCycleList();
-      if (list.length === 0) return;
-      const idx = list.indexOf(settings.activeStyle);
-      const nextIdx =
-        idx === -1 ? 0 : (idx + dir + list.length) % list.length;
-      onChangeStyle(list[nextIdx]);
-    },
-    [getCycleList, onChangeStyle, settings.activeStyle],
-  );
-
-  const handleStyleWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
-    const now = performance.now();
-    if (now - lastWheelTsRef.current < 150) return;
-    if (Math.abs(e.deltaY) < 4 && Math.abs(e.deltaX) < 4) return;
-    e.preventDefault();
-    lastWheelTsRef.current = now;
-    const dir = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) > 0 ? 1 : -1;
-    cyclePinnedStyle(dir);
-  };
-
   const hasTrack = Boolean(playback.title && playback.title.trim());
-  const activeStyleMeta =
-    STYLE_OPTIONS.find((s) => s.id === settings.activeStyle) ?? STYLE_OPTIONS[0];
   const isConnected = isDemoMode || playback.connectionStatus === "active";
   const statusColor = isConnected
     ? "#22c55e"
@@ -578,57 +538,6 @@ export const DynamicIsland = memo(function DynamicIsland({
                 }}
               >
                 <NextIcon />
-              </button>
-            </div>
-
-            {/* Active Style Quick-Cycle Pill (click opens selector, wheel/chevrons cycle pinned) */}
-            <div
-              className="di-style-chip"
-              onWheel={handleStyleWheel}
-              title="Click for all styles · Scroll to cycle pinned"
-            >
-              <button
-                type="button"
-                className="di-style-chev"
-                aria-label="Previous pinned style"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.currentTarget.blur();
-                  cyclePinnedStyle(-1);
-                }}
-              >
-                ‹
-              </button>
-              <button
-                type="button"
-                className={`di-style-main ${isStylesOpen ? "is-open" : ""}`}
-                aria-haspopup="dialog"
-                aria-expanded={isStylesOpen}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.currentTarget.blur();
-                  onOpenStyles();
-                }}
-              >
-                <span className="di-style-spark" aria-hidden="true">
-                  ✦
-                </span>
-                <span className="di-style-name">{activeStyleMeta.label}</span>
-                {settings.randomStyle && (
-                  <span className="di-style-rand-dot" title="Random on next track" />
-                )}
-              </button>
-              <button
-                type="button"
-                className="di-style-chev"
-                aria-label="Next pinned style"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.currentTarget.blur();
-                  cyclePinnedStyle(1);
-                }}
-              >
-                ›
               </button>
             </div>
 

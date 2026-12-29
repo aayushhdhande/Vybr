@@ -68,6 +68,7 @@ export type StyleId =
   | "messages"
   | "wall"
   | "pixel-poster"
+  | "vinyl-desk"
   | "codestyle"
   | "branches"
   | "slot-machine"

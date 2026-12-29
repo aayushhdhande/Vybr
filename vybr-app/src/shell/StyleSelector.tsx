@@ -30,11 +30,18 @@ export interface StyleSelectorProps {
 }
 
 const FAMILIES: readonly StyleFamily[] = [
+  "Showcase",
   "Kinetic Type",
   "Motion Scenes",
   "Native Design",
-  "Showcase",
   "Rap",
+];
+
+const SHOWCASE_ORDER: readonly StyleId[] = [
+  "vinyl-desk",
+  "wall",
+  "pixel-poster",
+  "cutout",
 ];
 
 function LyricMiniPreview({ id, accent }: { id: StyleId; accent: string }) {
@@ -239,6 +246,70 @@ function LyricMiniPreview({ id, accent }: { id: StyleId; accent: string }) {
           >
             DANCE
           </span>
+        </div>
+      );
+    case "vinyl-desk":
+      return (
+        <div
+          style={{
+            position: "relative",
+            width: "112px",
+            height: "44px",
+            borderRadius: "5px",
+            overflow: "hidden",
+            background: "linear-gradient(180deg, #d7b494 0%, #e5be97 62%, #3a1b0d 62%, #1c0a04 100%)",
+          }}
+        >
+          <span
+            style={{
+              position: "absolute",
+              left: "8px",
+              top: "6px",
+              fontFamily: sigFont,
+              fontSize: "6.5px",
+              color: "rgba(30,19,13,0.86)",
+              lineHeight: 1.1,
+            }}
+          >
+            warm vinyl
+          </span>
+          <span
+            style={{
+              position: "absolute",
+              left: "10px",
+              bottom: "6px",
+              width: "16px",
+              height: "16px",
+              borderRadius: "2px",
+              background: "#5c301b",
+              boxShadow: "0 2px 4px rgba(0,0,0,0.45)",
+            }}
+          />
+          <span
+            style={{
+              position: "absolute",
+              left: "38px",
+              bottom: "7px",
+              width: "34px",
+              height: "14px",
+              borderRadius: "50%",
+              background: "#121215",
+              border: "1px solid rgba(220,210,195,0.65)",
+              boxShadow: "0 3px 0 #3d1d0f",
+            }}
+          />
+          <span
+            style={{
+              position: "absolute",
+              right: "10px",
+              bottom: "8px",
+              width: "12px",
+              height: "14px",
+              borderRadius: "50% 50% 25% 25%",
+              background: "radial-gradient(circle, #fff7e2 0%, #ffba60 60%, #e07f2e 100%)",
+              boxShadow: "0 0 12px rgba(255,190,104,0.85)",
+            }}
+          />
         </div>
       );
     case "silk":
@@ -726,7 +797,15 @@ export const StyleSelector: FC<StyleSelectorProps> = memo(({
               )}
 
               {FAMILIES.map((family) => {
-                const items = STYLE_OPTIONS.filter((s) => s.family === family);
+                const rawItems = STYLE_OPTIONS.filter((s) => s.family === family);
+                const items =
+                  family === "Showcase"
+                    ? [...rawItems].sort((a, b) => {
+                        const ia = SHOWCASE_ORDER.indexOf(a.id);
+                        const ib = SHOWCASE_ORDER.indexOf(b.id);
+                        return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+                      })
+                    : rawItems;
                 return (
                   <div key={family}>
                     <h3 className="vsel-group-title">{family}</h3>

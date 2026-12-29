@@ -182,6 +182,7 @@ export const STYLE_DEFAULT_FONT: Record<StyleId, Exclude<FontId, "auto">> = {
   cutout: "helvetica",
   wall: "new-york",
   "pixel-poster": "silkscreen",
+  "vinyl-desk": "new-york",
   messages: "sf-pro",
   "native-map": "sf-pro",
   "native-money": "sf-pro",

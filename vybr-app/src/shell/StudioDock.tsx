@@ -271,50 +271,55 @@ export const StudioDock = memo(function StudioDock({
           }
         }}
       >
-        {/* Left: Strictly Pinned Styles + All */}
-        <div className="sd-group sd-pinned">
-          {pinnedOptions.map((opt) => {
-            const active = settings.activeStyle === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className={`sd-style-pill ${active ? "is-active" : ""}`}
-                title={opt.label}
-                aria-pressed={active}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.currentTarget.blur();
-                  onSelectStyle(opt.id);
-                }}
-              >
-                {getShortStyleLabel(opt.label)}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className={`sd-style-pill sd-style-pill--all ${
-              isStylesOpen ? "is-open" : ""
-            }`}
-            title={
-              pinnedOptions.length === 0
-                ? "Star styles in All to pin them here"
-                : "Browse all styles"
-            }
-            aria-expanded={isStylesOpen}
-            onClick={(e) => {
-              e.stopPropagation();
-              e.currentTarget.blur();
-              onOpenStyles();
-            }}
-          >
-            <span className="sd-spark" aria-hidden="true">
-              ✦
-            </span>
-            <span>All</span>
-          </button>
-        </div>
+        {/* Far Left (Fixed): Always-visible Styles button */}
+        <button
+          type="button"
+          className={`sd-style-pill sd-style-pill--all ${
+            isStylesOpen ? "is-open" : ""
+          }`}
+          title="Browse all lyric styles"
+          aria-label="Browse all lyric styles"
+          aria-expanded={isStylesOpen}
+          onClick={(e) => {
+            e.stopPropagation();
+            e.currentTarget.blur();
+            onOpenStyles();
+          }}
+        >
+          <span className="sd-spark" aria-hidden="true">
+            ✦
+          </span>
+          <span>Styles</span>
+        </button>
+
+        {pinnedOptions.length > 0 && (
+          <>
+            <span className="sd-sep" aria-hidden="true" />
+
+            {/* Scrollable Pinned Styles */}
+            <div className="sd-group sd-pinned">
+              {pinnedOptions.map((opt) => {
+                const active = settings.activeStyle === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`sd-style-pill ${active ? "is-active" : ""}`}
+                    title={opt.label}
+                    aria-pressed={active}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.currentTarget.blur();
+                      onSelectStyle(opt.id);
+                    }}
+                  >
+                    {getShortStyleLabel(opt.label)}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         <span className="sd-sep" aria-hidden="true" />
 

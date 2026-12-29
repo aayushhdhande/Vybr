@@ -740,6 +740,45 @@ export function SettingsPanel({
 
       {/* Scrollable Body */}
       <div ref={bodyRef} className="vybr-scroll lg-settings-body">
+        {/* Section 0: LAN Remote Host */}
+        {onStartLanHost && onStopLanHost && (
+          <section className="lg-section">
+            <div className="lg-row" style={{ gap: "10px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                <span className="lg-label">LAN Remote Host</span>
+                {lanRunning && lanUrl && (
+                  <span
+                    className="lg-readout"
+                    style={{
+                      fontSize: "10px",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {lanUrl}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className={`lg-pill-btn ${lanRunning ? "is-active" : ""}`}
+                style={
+                  lanRunning
+                    ? {
+                        borderColor: "rgba(239, 68, 68, 0.45)",
+                        color: "#fca5a5",
+                      }
+                    : undefined
+                }
+                onClick={lanRunning ? onStopLanHost : onStartLanHost}
+              >
+                {lanRunning ? "Stop LAN Host" : "Start LAN Host"}
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Section 1: Border Lighting */}
         <section className="lg-section">
           <h2 className="lg-section-title">Border Lighting</h2>
@@ -1284,42 +1323,6 @@ export function SettingsPanel({
               }
             />
           </div>
-
-          {onStartLanHost && onStopLanHost && (
-            <div className="lg-row" style={{ gap: "10px" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
-                <span className="lg-label">LAN Remote Host</span>
-                {lanRunning && lanUrl && (
-                  <span
-                    className="lg-readout"
-                    style={{
-                      fontSize: "10px",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {lanUrl}
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                className={`lg-pill-btn ${lanRunning ? "is-active" : ""}`}
-                style={
-                  lanRunning
-                    ? {
-                        borderColor: "rgba(239, 68, 68, 0.45)",
-                        color: "#fca5a5",
-                      }
-                    : undefined
-                }
-                onClick={lanRunning ? onStopLanHost : onStartLanHost}
-              >
-                {lanRunning ? "Stop LAN Host" : "Start LAN Host"}
-              </button>
-            </div>
-          )}
         </section>
       </div>
 

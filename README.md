@@ -11,7 +11,7 @@ Real-time word-by-word synced lyrics, reactive album artwork, and LAN remote cas
 ![Extension](https://img.shields.io/badge/Extension-Chrome%20and%20Brave%20MV3-4285F4?style=flat-square)
 
 <p align="center">
-  <img src="./docs/media/hero-pixel-poster.png" alt="Vybr v1.2 running Pixel Poster with live synced lyrics, giant crimson hero word, contextual emoji, Top Dynamic Island, Bottom Studio Dock, and glowing album-matched border" width="880" />
+  <img src="./docs/media/hero-vinyl-desk.png" alt="Vybr v1.3 running Vinyl Desk with sunlit mid-century listening desk, live Newsreader wall lyrics, upright album sleeve in a walnut stand, spinning turntable center label, glowing ribbed-glass lamp, compact Top Dynamic Island, and Styles-first Bottom Studio Dock" width="880" />
 </p>
 
 ---
@@ -24,36 +24,42 @@ Vybr does **not** play audio, record your microphone, or capture your screen. Yo
 
 ### Highlights
 
-- **19 live lyric display styles** across 5 curated families (`Kinetic Type`, `Motion Scenes`, `Native Design`, `Showcase`, `Rap`)
+- **20 live lyric display styles** across 5 curated families (`Showcase`, `Kinetic Type`, `Motion Scenes`, `Native Design`, `Rap`)
+- **Always-on photorealistic `Vinyl Desk` mode** — stays live and spinning (turntable, upright sleeve, glowing lamp, and stacked recently played covers) even during instrumental breaks or tracks with no lyrics found
 - **3 reactive album artwork modes** (`Original`, `Stitch`, and `Microdots` with `Bloom` & `Nodes` sub-modes)
 - **Dual-color album palette & chorus intensity lift** extracted once per cover with smooth ambient glow lift on repeated hooks
 - **1-click Lyric Poster snapshots** (`Ctrl+Shift+S` or the Bottom Dock camera button) exported cleanly to `Downloads`
 - **Multi-provider word-sync lyrics engine** with offline **Devanagari → Hinglish** transliteration
 - **Offline bundled font suite** (zero CDN dependency) with curated `Auto (Per-Style)` defaults
 - **`Auto (Smart)` pacing picker** that matches lyric style to each song's vocal speed and rap cues
-- **Liquid Glass auto-hiding chrome** (Top Dynamic Island + Bottom Studio Dock) and seamless album-matched perimeter glow
+- **Liquid Glass auto-hiding chrome** (compact Top Dynamic Island + `✦ Styles`-first Bottom Studio Dock) and seamless album-matched perimeter glow
 - **Built-in LAN Remote Host** with automatic System Tray zero-render mode for near-zero host CPU/GPU/RAM
 
 ---
 
-## What's New in v1.2
+## What's New in v1.3
 
-- **New Style — `Pixel Poster` (`pixel-poster`, Showcase):** Retro 8-bit brutalist poster layout with crisp left-aligned white buildup rows, a giant auto-fitted ALL-CAPS album-accent hero word (powered by bundled `@fontsource/silkscreen`), smooth `320ms` vertical slide transitions between scenes, and contextual emoji accents on the hero word.
-- **Dual-Color Album Palette (`colorExtractor.ts`):** Upgrades single-accent extraction to a 24-hue-bin **Primary + Secondary** palette (`48×48` offscreen canvas, cached once per artwork URL with monochrome fallback) wired into `NeonBorder` (`comet` tail blend), `Pixel Poster`, `Constellations`, `Flow Rail`, `Punchline`, and `Microdots` (`Bloom` / `Nodes`). Locked Native Design palettes remain untouched.
-- **Chorus Detection & Subtle Intensity Lift (`chorusDetector.ts`):** Runs once per loaded track using normalized exact + Jaccard fuzzy hook matching (`>= 0.78`) to subtly lift ambient depth and inward perimeter glow (`+22%`) during repeated chorus sections. Toggleable via **Chorus Intensity Lift** in Settings.
-- **1-Click Lyric Poster Snapshot (`posterSnapshot.ts`):** Press **`Ctrl+Shift+S`** (`Cmd+Shift+S`) or click the camera icon in the Bottom Studio Dock to save a clean, chrome-free `.png` poster (`vybr-<track>-<style>.png`) with track credits directly to your `Downloads` folder. Enables `preserveDrawingBuffer: true` on `Fisheye Visual` so WebGL frames export cleanly.
-- **Calibrated `Auto (Smart)` Weights:** Places `Pixel Poster` at `3.6×` in `Fast` (#1), `3.0×` in `Mid` (#1), and `2.2×` in `Rap` (while keeping `Punchline` at `4.0×` in `Rap` and preserving anti-repeat cooldown).
+- **New Photorealistic Style — `Vinyl Desk` (`vinyl-desk`, Showcase):** Locked `16:9` sunlit mid-century listening desk backdrop (`2688×1512`) featuring wall-blended `Newsreader` serif lyrics (`mix-blend-mode: multiply`, silk-smooth 3-line rolling slide transitions, gap-hold with zero flicker), a dead-level upright album cover in the wooden stand, a pixel-locked spinning vinyl center label & groove shimmer, a warm ribbed-glass lamp with subtle Chorus Intensity Lift glow, a persisted stack of recently played album covers (`recentTracks.ts`), and **exclusive always-on no-lyrics/loading/break mode**.
+- **Smooth 60fps Style Crossfade (`App.tsx`):** Switching styles now dissolves smoothly (`~235ms`: `75ms` fade-out → swap → `160ms` bloom-in) with strictly one style mounted at a time (zero double-mounting overhead) and rapid-tap safety. Instant `0ms` swap in `Lightweight Mode`.
+- **Reordered `Lyric Styles` Gallery:** **`SHOWCASE`** now appears right below `PINNED` in order: **`Vinyl Desk` → `Wall` → `Pixel Poster` → `Cutout`**.
+- **`✦ Styles` Pinned First in Bottom Dock:** Moved out of the scrollable style strip to the far-left fixed position (`flex-shrink: 0`) with a subtle divider and horizontal fade mask on overflowing pinned style pills.
+- **Cleaner Top Dynamic Island:** Removed the `< ✦ Style >` style scroller pill so the Island stays a sleek, compact Now Playing & playback control bar.
+- **`LAN Remote Host` at Top of Settings:** Moved the LAN Host controls and URL right below the Settings header for instant access.
 
 <details>
-<summary><strong>Previous release — What's New in v1.1</strong></summary>
+<summary><strong>Previous releases — What's New in v1.2 &amp; v1.1</strong></summary>
 
-- **English Apple Word-Sync Priority:** Prioritizes Apple Music word-synced lyrics (via LyricsPlus mirrors) for English tracks, falling back cleanly to LRCLIB and SimpMusic while preserving Hinglish matching.
-- **Weighted `Auto (Smart)` Picker:** Introduced curated priority weights (`Punchline` `4.0×`; `Wall`, `Native Design Map`, `Constellations` `3.0×`; secondary showcase styles `2.0×`) with 3-track anti-repeat cooldown.
-- **`Punchline` Ad-Lib Duration Fix:** Background/parenthetical/bracketed lyrics stay visible for their actual sung `[start, end]` duration with independent multi-span tracking.
-- **Symmetric Album Art Toggle:** Click the album art thumbnail in the Top Dynamic Island to open Album Art view, and click the artwork itself to return straight to lyrics.
-- **Upgraded 3-Tier Emoji & Symbol Engine:** Expanded `iconMap` (4-word phrases, English + Hinglish negation flips, deterministic anti-repeat pools, Windows-safe glyphs, and `getLineContext` / `getLineSymbol` mood symbols).
-- **60fps Smoothing Optimizations:** Frame-rate-independent lerp in `FlowRail`, visibility suspension in `Constellations3D`, cached pointer rect in `CoverArtCanvas`, and ambient-phase throttling in `WebStyle`.
-- **Fullscreen Shortcut & No-Lyrics Fallback:** Press **`F`** (or `F11`) to toggle fullscreen, and tracks with no lyrics found automatically stay on the Album Art screen.
+#### v1.2
+- **New Style — `Pixel Poster` (`pixel-poster`, Showcase):** Retro 8-bit brutalist poster layout with crisp left-aligned white buildup rows, a giant auto-fitted ALL-CAPS album-accent hero word (`@fontsource/silkscreen`), smooth `320ms` vertical slide transitions between scenes, and contextual emoji accents.
+- **Dual-Color Album Palette (`colorExtractor.ts`):** 24-hue-bin **Primary + Secondary** palette cached once per artwork URL, wired into `NeonBorder` (`comet` tail blend), `Pixel Poster`, `Constellations`, `Flow Rail`, `Punchline`, and `Microdots`.
+- **Chorus Detection & Subtle Intensity Lift (`chorusDetector.ts`):** Exact + Jaccard fuzzy hook matching (`>= 0.78`) lifting ambient depth and inward perimeter glow during repeated choruses. Toggleable via **Chorus Intensity Lift** in Settings.
+- **1-Click Lyric Poster Snapshot (`posterSnapshot.ts`):** **`Ctrl+Shift+S`** (`Cmd+Shift+S`) or the Bottom Dock camera icon saves a chrome-free `.png` poster (`vybr-<track>-<style>.png`) to `Downloads`.
+
+#### v1.1
+- **English Apple Word-Sync Priority:** Prioritizes LyricsPlus mirrors for English tracks with LRCLIB and SimpMusic fallbacks.
+- **Weighted `Auto (Smart)` Picker:** Curated priority weights with 3-track anti-repeat cooldown.
+- **`Punchline` Ad-Lib Duration Fix:** Background/bracketed lyrics stay visible for their actual sung duration.
+- **Symmetric Album Art Toggle & 3-Tier `iconMap`:** Click album art to return to lyrics; expanded contextual emoji/symbol engine; 60fps smoothing; **`F`** / `F11` fullscreen shortcut.
 
 </details>
 
@@ -77,41 +83,45 @@ Vybr does **not** play audio, record your microphone, or capture your screen. Yo
   - Optional passive YouTube caption intro-onset detection (`firstVocalSec`) via `vybr-extension/content.js` (never enables visible subtitles)
   - Alternate candidate switching (`Source x/y · Switch` in Dynamic Island, `Alt Sync` + `Retry` in Settings)
 
-### Lyric Display Styles (19 Total)
+### Lyric Display Styles (20 Total)
+
+<p align="center">
+  <img src="./docs/media/styles-gallery-showcase.png" alt="Vybr v1.3 Lyric Styles gallery with Showcase first (Vinyl Desk, Wall, Pixel Poster, Cutout), compact Dynamic Island, and fixed Styles button in the Bottom Dock" width="840" />
+</p>
+<p align="center"><sub><em>Reordered Lyric Styles gallery — Showcase first (Vinyl Desk → Wall → Pixel Poster → Cutout)</em></sub></p>
 
 <table align="center">
   <tr>
     <td align="center" width="440">
-      <img src="./docs/media/style-punchline.png" alt="Punchline style rendering bold kinetic Syne typography" width="430" /><br />
-      <sub><strong>Punchline</strong> — bold kinetic slam &amp; ad-libs</sub>
+      <img src="./docs/media/hero-pixel-poster.png" alt="Pixel Poster style with crisp white buildup rows and giant crimson hero word" width="430" /><br />
+      <sub><strong>Pixel Poster</strong> — retro 8-bit brutalist poster</sub>
     </td>
     <td align="center" width="440">
-      <img src="./docs/media/style-constellations.png" alt="Constellations style rendering connected star-chart word clusters" width="430" /><br />
-      <sub><strong>Constellations</strong> — star-chart word clusters</sub>
+      <img src="./docs/media/style-punchline.png" alt="Punchline style rendering bold kinetic Syne typography" width="430" /><br />
+      <sub><strong>Punchline</strong> — bold kinetic slam &amp; ad-libs</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="440">
-      <img src="./docs/media/style-flow-rail.png" alt="Flow Rail style rendering high-speed horizontal lyric tape with glowing playhead needle" width="430" /><br />
-      <sub><strong>Flow Rail</strong> — high-speed horizontal tape</sub>
+      <img src="./docs/media/style-constellations.png" alt="Constellations style rendering connected star-chart word clusters" width="430" /><br />
+      <sub><strong>Constellations</strong> — star-chart word clusters</sub>
     </td>
     <td align="center" width="440">
-      <img src="./docs/media/album-art-view.png" alt="Vybr Album Art view with Top Dynamic Island controls and Bottom Studio Dock" width="430" /><br />
-      <sub><strong>Album Art View</strong> — click artwork to return to lyrics</sub>
+      <img src="./docs/media/style-flow-rail.png" alt="Flow Rail style rendering high-speed horizontal lyric tape with glowing playhead needle" width="430" /><br />
+      <sub><strong>Flow Rail</strong> — high-speed horizontal tape</sub>
     </td>
   </tr>
 </table>
 
-<p align="center">
-  <img src="./docs/media/style-selector-v12.png" alt="Vybr v1.2 Style Selector modal showing Motion Scenes, Native Design, Showcase with Pixel Poster selected, and Rap rows" width="840" />
-</p>
-<p align="center"><sub><em>Style Selector modal showcasing the new Pixel Poster card under Showcase alongside the 4-card Rap row</em></sub></p>
-
 <details>
-<summary><strong>Expand full catalog (19 styles across 5 families)</strong></summary>
+<summary><strong>Expand full catalog (20 styles across 5 families)</strong></summary>
 
 | Family | Style | ID | Description | Auto Font |
 | :--- | :--- | :--- | :--- | :--- |
+| **Showcase** | **Vinyl Desk** | `vinyl-desk` | Mid-century sunlit turntable desk *(always live, even without lyrics)* | Editorial Serif (`Newsreader`) |
+| **Showcase** | Wall | `wall` | Edge-to-edge editorial flow | Editorial Serif (`Newsreader`) |
+| **Showcase** | Pixel Poster | `pixel-poster` | Retro 8-bit brutalist poster | Pixel (`Silkscreen`) |
+| **Showcase** | Cutout | `cutout` | Zine collage tiles | Neo Grotesk (`Archivo`) |
 | **Kinetic Type** | Kinetic Stack | `kinetic-stack` | Rolling vertical word stack | Pro Sans (`Inter`) |
 | **Kinetic Type** | Slot Machine | `slot-machine` | 3-word mechanical reels | Geometric (`Outfit`) |
 | **Kinetic Type** | Fisheye Visual | `fisheye` | Convex optical lens stack | Modernist (`Jost`) |
@@ -124,9 +134,6 @@ Vybr does **not** play audio, record your microphone, or capture your screen. Yo
 | **Native Design** | Messages | `messages` | Chat thread bubbles | Pro Sans (`Inter`) |
 | **Native Design** | Native Design Map | `native-map` | Walk across San Francisco | Pro Sans (`Inter`) |
 | **Native Design** | Native Design Money | `native-money` | Song as a run of payments | Pro Sans (`Inter`) |
-| **Showcase** | Cutout | `cutout` | Zine collage tiles | Neo Grotesk (`Archivo`) |
-| **Showcase** | Wall | `wall` | Edge-to-edge editorial flow | Editorial Serif (`Newsreader`) |
-| **Showcase** | **Pixel Poster** | `pixel-poster` | Retro 8-bit brutalist poster | Pixel (`Silkscreen`) |
 | **Rap** | Flow Sheet | `flow-sheet` | Rhyme-scheme highlighter | Neo Grotesk (`Archivo`) |
 | **Rap** | Flow Rail | `flow-rail` | High-speed horizontal tape | Modernist (`Jost`) |
 | **Rap** | Punchline | `punchline` | Bold kinetic slam & ad-libs | Wide Display (`Syne`) |
@@ -172,23 +179,23 @@ Switch between **`Random`**, **`Smart`**, and **`Manual`** (always starts in **`
 | Tier | Trigger Threshold | Candidate Style Pool |
 | :--- | :--- | :--- |
 | **Fast Rap** | `isRap` and (Median `≥ 4.0 WPS` or Peak `≥ 4.8 WPS`) | Flow Rail, Punchline (`4.0×`), Flow Sheet |
-| **Rap** | `isRap` *(Median `≥ 3.8` / Peak `≥ 4.7`, or `Median ≥ 2.2` with 2+ rap cues)* | Flow Sheet, Bar Grid, Punchline (`4.0×`), Flow Rail, Pixel Poster (`2.2×`) |
+| **Rap** | `isRap` *(Median `≥ 3.8` / Peak `≥ 4.7`, or `Median ≥ 2.2` with 2+ rap cues)* | Punchline (`4.0×`), Pixel Poster (`2.2×`), Flow Rail (`2.0×`), **Vinyl Desk** (`1.6×`), Flow Sheet, Bar Grid |
 | **Fast** | Non-rap, Median `≥ 2.7 WPS` | Pixel Poster (`3.6×`), Native Design Map (`3.0×`), Constellations (`3.0×`), Native Design Money (`2.0×`), Cutout (`2.0×`), Kinetic Stack, Fisheye Visual |
-| **Mid** | Non-rap, Median `≥ 1.8 WPS` | Pixel Poster (`3.0×`), Codestyle Visual (`2.0×`), Web (`2.0×`), Flow Sheet, Ship |
-| **Slow** | Non-rap, Median `< 1.8 WPS` | Wall (`3.0×`), Silk (`2.0×`), Ship, Messages, Branches, Flow Sheet |
+| **Mid** | Non-rap, Median `≥ 1.8 WPS` | Pixel Poster (`3.0×`), **Vinyl Desk** (`2.8×`), Codestyle Visual (`2.0×`), Web (`2.0×`), Flow Sheet, Ship |
+| **Slow** | Non-rap, Median `< 1.8 WPS` | **Vinyl Desk** (`3.4×`), Wall (`3.0×`), Silk (`2.0×`), Ship, Messages, Branches, Flow Sheet |
 
 Smart mode enforces a 3-track anti-repeat cooldown, lightly favors your pinned/starred styles inside the matched tier (`~65%`), and skips switching on tracks with fewer than 3 vocal lines.
 
 ### Liquid Glass Chrome & Visual Polish
 
-- **Top Dynamic Island:** Compact Liquid Glass pill that expands on hover, toggles cover view on click, displays a live interactive scrubber, and opens the sync/source popover from its status dot.
-- **Auto-Hiding Bottom Studio Dock:** Shows only your real starred/pinned styles plus `✦ All`, window border toggle, `Aa` font cycler, text size stepper (`0.7×`–`1.5×`), per-track sync offset stepper (`±0.1s` / reset), `Random` / `Smart` / `Manual` style-mode pill (manually picking a style locks onto `Manual` for the session; relaunching defaults back to `Smart`), **Poster Snapshot camera button**, and Dock Pin toggle. **Lightweight / Eco Mode** and **Chorus Intensity Lift** live inside **Settings**. Automatically hides on both desktop mouse-leave and touchscreen tap-to-wake.
-- **`InstrumentalBreak` Interlude:** Displays `Intro`, `Instrumental`, or `Outro` with an upcoming-line preview strictly during vocal gaps `≥ 2.5s` and fades out `350ms` before the next vocal hits.
-- **Revolving Album-Matched Border Glow:** Seamless perimeter glow synced to extracted dual-color album palettes with `comet`, `dual`, and `off` modes, glow/thickness/beat-strength sliders, `cadence` / `calm` reactivity, and smooth chorus lift.
+- **Compact Top Dynamic Island:** Focused strictly on Now Playing — album art thumbnail (click to toggle cover view), title/artist, live status dot & equalizer, `Prev`/`Play-Pause`/`Next`, live interactive scrubber, and Settings gear.
+- **Auto-Hiding Bottom Studio Dock:** Fixed far-left **`✦ Styles`** button (always visible), smoothly masked scrollable pinned-style pills, window border toggle, `Aa` font cycler, text size stepper (`0.7×`–`1.5×`), per-track sync offset stepper (`±0.1s` / reset), `Random` / `Smart` / `Manual` mode pill (relaunching defaults back to `Smart`), **Poster Snapshot camera button**, and Dock Pin toggle. **Lightweight / Eco Mode** and **Chorus Intensity Lift** live inside **Settings**.
+- **`InstrumentalBreak` Interlude:** Displays `Intro`, `Instrumental`, or `Outro` with an upcoming-line preview strictly during vocal gaps `≥ 2.5s` (bypassed exclusively by **`Vinyl Desk`** so its room stays alive and spinning).
+- **Revolving Album-Matched Border Glow:** Seamless perimeter glow synced to extracted dual-color album palettes with `comet`, `dual`, and `off` modes, glow/thickness/beat-strength sliders, `cadence` / `calm` reactivity, and smooth chorus lift (suppressed automatically on `Vinyl Desk` to keep the warm walnut room pure).
 
 ### LAN Remote Host & Zero-Render Tray Mode
 
-Click **Start LAN Host** inside Settings to serve the full Vybr web app directly to any browser on your local Wi-Fi (iPad, iPhone, Android tablet, Smart TV):
+Click **Start LAN Host** right at the top of **Settings** to serve the full Vybr web app directly to any browser on your local Wi-Fi (iPad, iPhone, Android tablet, Smart TV):
 
 - **Explicit opt-in only:** The LAN server (`0.0.0.0:47292`, fallback `47293–47302`) never listens until you start it.
 - **Near-zero host usage:** Starting LAN Host minimizes Vybr to the System Tray and disables local rendering (`Show Lyrics on Both Devices` is a strict session-only opt-in that always defaults to `false`).
@@ -216,13 +223,14 @@ flowchart LR
 vybr/
 ├── vybr-app/
 │   ├── src/
+│   │   ├── assets/           # vinyl-desk-bg.JPG (2688×1512 studio backdrop)
 │   │   ├── components/       # HostStatusCard, InstrumentalBreak
 │   │   ├── core/             # syncClock, lyricsEngine, hinglish, iconMap, colorExtractor,
-│   │   │                     # smartStylePicker, chorusDetector, posterSnapshot,
+│   │   │                     # smartStylePicker, chorusDetector, posterSnapshot, recentTracks,
 │   │   │                     # settingsStore, transport, safeArea, demoTrack
 │   │   ├── shell/            # NeonBorder, DynamicIsland, StudioDock, StyleSelector,
 │   │   │                     # SettingsPanel, AlbumArtView, CoverArtCanvas
-│   │   ├── styles/           # 19 lyric visualizers (incl. PixelPoster & rap/),
+│   │   ├── styles/           # 20 lyric visualizers (incl. VinylDesk, PixelPoster & rap/),
 │   │   │                     # StyleStage router, fontRegistry, sfMapRoute
 │   │   ├── types/            # Shared TypeScript contracts (vybr.ts)
 │   │   └── App.tsx
@@ -230,7 +238,7 @@ vybr/
 │       ├── src/              # main.rs, lib.rs, ws_server.rs, net_fetch.rs, lan_server.rs
 │       ├── Cargo.toml
 │       └── tauri.conf.json
-├── docs/media/               # Real v1.2 rendered screenshots
+├── docs/media/               # Real v1.2 & v1.3 rendered screenshots
 └── vybr-extension/
     ├── manifest.json         # MV3 config scoped to https://music.youtube.com/*
     ├── background.js         # Service worker managing local WebSocket & alarms keepalive
@@ -242,11 +250,11 @@ vybr/
 
 ## Getting Started
 
-### Option A — Portable Windows Build (`Vybr-v1.2-Portable`)
+### Option A — Portable Windows Build (`Vybr-v1.3-Portable`)
 
 No installer is required.
 
-1. Download **`Vybr-v1.2-Portable.zip`** from this repository's **Releases** section (`v1.2.0`) and extract it to any folder.
+1. Download **`Vybr-v1.3-Portable.zip`** from this repository's **Releases** section (`v1.3.0`) and extract it to any folder.
 2. Keep `Vybr.exe`, the `dist\` folder (required for LAN Remote Mode), and `vybr-extension\` together in the extracted directory, and double-click `Vybr.exe`.
    - Requires **Microsoft Edge WebView2 Runtime** (pre-installed on Windows 11 and modern Windows 10).
 3. Complete the one-time browser extension setup below.
@@ -262,7 +270,7 @@ No installer is required.
 
 ### Option B — LAN Remote Mode (iPad / Phone / Tablet / TV)
 
-1. Open **Settings** inside Vybr and click **Start LAN Host**.
+1. Open **Settings** (`S` or `,`) inside Vybr and click **Start LAN Host** right at the top.
 2. Vybr automatically minimizes to the **System Tray** and pauses local rendering.
 3. Open the shown `http://<laptop-ip>:47292` URL in a browser on another device connected to the same Wi-Fi/LAN.
    - If Windows Defender Firewall prompts, allow TCP port **`47292`** on **Private networks** (Vybr falls back to `47293–47302` if `47292` is busy).

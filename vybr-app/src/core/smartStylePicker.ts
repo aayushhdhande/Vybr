@@ -42,7 +42,7 @@ const PACING_THRESHOLDS = {
 // (filtered against STYLE_OPTIONS at runtime).
 const TIER_POOLS: Record<PacingTier, readonly StyleId[]> = {
   "rap-fast": ["flow-rail", "punchline", "flow-sheet"],
-  "rap-lyrical": ["flow-sheet", "bar-grid", "punchline", "flow-rail", "pixel-poster"],
+  "rap-lyrical": ["flow-sheet", "bar-grid", "punchline", "flow-rail", "pixel-poster", "vinyl-desk"],
   fast: [
     "native-map",
     "native-money",
@@ -52,8 +52,8 @@ const TIER_POOLS: Record<PacingTier, readonly StyleId[]> = {
     "fisheye",
     "pixel-poster",
   ],
-  mid: ["codestyle", "web", "flow-sheet", "ship", "pixel-poster"],
-  slow: ["wall", "ship", "messages", "silk", "branches", "flow-sheet"],
+  mid: ["codestyle", "web", "flow-sheet", "ship", "pixel-poster", "vinyl-desk"],
+  slow: ["wall", "ship", "messages", "silk", "branches", "flow-sheet", "vinyl-desk"],
 };
 
 const TIER_LABELS: Record<PacingTier, string> = {
@@ -80,6 +80,7 @@ export const SMART_STYLE_WEIGHTS: Readonly<Record<StyleId, number>> = {
   "native-map": 3.0,
   constellations: 3.0,
   "pixel-poster": 3.0,
+  "vinyl-desk": 3.4,
 
   // Strong Secondary (2.0x)
   "flow-rail": 2.0,
@@ -100,13 +101,15 @@ export const SMART_STYLE_WEIGHTS: Readonly<Record<StyleId, number>> = {
   branches: 1.0,
 };
 
-// Per-tier priority tuning so Pixel Poster peaks on Fast/Mid without overshadowing Punchline in Rap.
+// Per-tier priority tuning so Pixel Poster peaks on Fast/Mid without overshadowing Punchline in Rap,
+// and Vinyl Desk shines on Slow/Mid with a subtle cameo on lyrical Rap.
 const TIER_WEIGHT_OVERRIDES: Partial<
   Record<PacingTier, Partial<Record<StyleId, number>>>
 > = {
   fast: { "pixel-poster": 3.6 },
-  mid: { "pixel-poster": 3.0 },
-  "rap-lyrical": { "pixel-poster": 2.2 },
+  mid: { "pixel-poster": 3.0, "vinyl-desk": 2.8 },
+  "rap-lyrical": { "pixel-poster": 2.2, "vinyl-desk": 1.6 },
+  slow: { "vinyl-desk": 3.4 },
 };
 
 const RECENT_HISTORY_MAX = 3;

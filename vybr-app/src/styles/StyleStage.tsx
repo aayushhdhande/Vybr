@@ -20,6 +20,7 @@ import { PixelPoster } from "./PixelPoster";
 import { ShipStyle } from "./ShipStyle";
 import { SilkStyle } from "./SilkStyle";
 import { SlotMachine } from "./SlotMachine";
+import { VinylDesk } from "./VinylDesk";
 import { WebStyle } from "./WebStyle";
 import { BarGrid } from "./rap/BarGrid";
 import { FlowRail } from "./rap/FlowRail";
@@ -45,6 +46,10 @@ export interface StyleStageProps extends RendererProps {
   trackArtist?: string;
   trackDuration?: number;
   trackArtworkUrl?: string | null;
+  isLoadingLyrics?: boolean;
+  isInstrumentalBreak?: boolean;
+  chorusActive?: boolean;
+  recentTracksVersion?: number;
 }
 
 export const StyleStage: FC<StyleStageProps> = ({
@@ -54,6 +59,10 @@ export const StyleStage: FC<StyleStageProps> = ({
   trackArtist,
   trackDuration,
   trackArtworkUrl,
+  isLoadingLyrics,
+  isInstrumentalBreak,
+  chorusActive,
+  recentTracksVersion,
   ...rendererProps
 }) => {
   const {
@@ -66,6 +75,34 @@ export const StyleStage: FC<StyleStageProps> = ({
     palette,
     settings,
   } = rendererProps;
+
+  // EXCLUSIVE `vinyl-desk` BYPASS: When a track is loaded/connected, keep the entire
+  // Vinyl Desk scene mounted and spinning even during no-lyrics, loading, or breaks.
+  // All other 19 styles keep their exact existing fallback & InstrumentalBreak behavior.
+  if (settings.activeStyle === "vinyl-desk" && !isWaitingForTrack) {
+    return (
+      <section
+        style={{
+          position: "absolute",
+          inset: 0,
+          zIndex: 10,
+        }}
+      >
+        <VinylDesk
+          {...rendererProps}
+          trackTitle={trackTitle}
+          trackArtist={trackArtist}
+          trackDuration={trackDuration}
+          trackArtworkUrl={trackArtworkUrl}
+          hasLyrics={lines.length > 0}
+          isLoadingLyrics={Boolean(isLoadingLyrics)}
+          isInstrumentalBreak={Boolean(isInstrumentalBreak)}
+          chorusActive={Boolean(chorusActive)}
+          recentTracksVersion={recentTracksVersion}
+        />
+      </section>
+    );
+  }
 
   if (lines.length === 0) {
     return (

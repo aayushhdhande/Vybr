@@ -1,0 +1,507 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   Vinyl Desk — Photorealistic 16:9 backdrop compositor
+   All live layers use % / cqw coordinates locked to `vinyl-desk-bg.JPG` (2688×1512)
+   so nothing drifts on resize across 1280×720, 1920×1080, 2560×1440, or ultrawide.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+.vd-viewport {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #140a05;
+  user-select: none;
+}
+
+/* Centered locked 16:9 stage covering the entire viewport */
+.vd-stage {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: max(100vw, 177.78vh);
+  height: max(100vh, 56.25vw);
+  container-type: size;
+  overflow: hidden;
+}
+
+/* Real studio backdrop image (fills locked 16:9 frame edge-to-edge) */
+.vd-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Subtle Chorus Intensity Lift amber lamp glow (pure CSS radial, zero blur anim) */
+.vd-lamp-chorus-glow {
+  position: absolute;
+  left: 93%;
+  top: 44.5%;
+  width: 44%;
+  height: 76%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 212, 138, 0.85) 0%,
+    rgba(255, 168, 72, 0.42) 32%,
+    rgba(220, 112, 34, 0.14) 58%,
+    transparent 76%
+  );
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 900ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.vd-viewport.is-chorus .vd-lamp-chorus-glow {
+  opacity: 0.16;
+}
+
+/* ── Layer 1: Top-Left Editorial Serif Wall Lyrics (multiply onto real plaster) ── */
+.vd-lyrics-zone {
+  position: absolute;
+  left: 6%;
+  top: 9%;
+  width: 44%;
+  max-height: 22.5%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  z-index: 6;
+  pointer-events: none;
+  text-align: left;
+  mix-blend-mode: multiply;
+}
+
+.vd-lyric-line-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.7cqw;
+  will-change: transform, opacity;
+  animation: vdLineRise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes vdLineRise {
+  0% {
+    opacity: 0.35;
+    transform: translate3d(0, 1.1cqw, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Stable keyed 3-line rolling stack (pure GPU transform + opacity) */
+.vd-lyric-stack {
+  position: relative;
+  width: 100%;
+  min-height: 12cqw;
+}
+
+.vd-lyric-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  margin: 0;
+  font-size: calc(3.6cqw * var(--vybr-text-scale, 1));
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-wrap: balance;
+  will-change: transform, opacity;
+  transition:
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vd-lyric-slot.is-prev {
+  transform: translate3d(0, -18px, 0);
+  opacity: 0;
+  pointer-events: none;
+  color: rgba(38, 22, 12, 0.88);
+}
+
+.vd-lyric-slot.is-active {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  color: rgba(38, 22, 12, 0.88);
+}
+
+.vd-lyric-slot.is-next {
+  transform: translate3d(0, var(--vd-next-y, calc(8.4cqw * var(--vybr-text-scale, 1))), 0);
+  opacity: 1;
+  color: rgba(46, 26, 14, 0.24);
+  font-size: calc(2.15cqw * var(--vybr-text-scale, 1));
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  -webkit-line-clamp: 1;
+  pointer-events: none;
+}
+
+.vd-lyric-stack.is-instant .vd-lyric-slot {
+  transition: none;
+}
+
+.vd-word {
+  color: rgba(38, 22, 12, 0.3);
+  transition: color 220ms ease-out;
+}
+
+.vd-word.is-sung {
+  color: rgba(38, 22, 12, 0.88);
+}
+
+.vd-wall-title {
+  margin: 0;
+  font-size: calc(3.8cqw * var(--vybr-text-scale, 1));
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: rgba(38, 22, 12, 0.78);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vd-wall-artist {
+  margin: 0;
+  font-size: calc(1.75cqw * var(--vybr-text-scale, 1));
+  font-weight: 400;
+  letter-spacing: 0.005em;
+  color: rgba(46, 26, 14, 0.36);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ── Layer 2: Upright "Now Playing" Album Sleeve seated dead-level in wooden stand ── */
+.vd-sleeve-anchor {
+  position: absolute;
+  left: 7.5%;
+  bottom: 15.6%;
+  width: 28%;
+  aspect-ratio: 1 / 1;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.vd-sleeve-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform: perspective(1100px) rotateX(4deg) rotateZ(0deg);
+  transform-origin: center bottom;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #2b1a10;
+  box-shadow:
+    -12px 10px 26px rgba(18, 8, 2, 0.55),
+    0 2px 6px rgba(14, 6, 2, 0.52),
+    inset -1px 1px 0 rgba(255, 240, 215, 0.28),
+    inset 1px 0 0 rgba(255, 232, 200, 0.14);
+}
+
+.vd-sleeve-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: brightness(0.92) contrast(1.03) sepia(0.06);
+  animation: vdSleeveFade 260ms ease-out both;
+}
+
+@keyframes vdSleeveFade {
+  from {
+    opacity: 0;
+    transform: scale(1.012);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Warm right-lamp diagonal laminate sheen */
+.vd-sleeve-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 48%,
+    rgba(255, 214, 158, 0.14) 85%,
+    rgba(255, 224, 175, 0.22) 100%
+  );
+  pointer-events: none;
+}
+
+/* Dark grounded contact shadow right along the wooden groove seam */
+.vd-sleeve-groove-shadow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 12%;
+  background: linear-gradient(0deg, rgba(16, 7, 2, 0.62) 0%, transparent 100%);
+  pointer-events: none;
+}
+
+.vd-sleeve-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2cqw;
+  padding: 2cqw;
+  text-align: center;
+  background:
+    radial-gradient(circle at 82% 18%, rgba(235, 192, 138, 0.28), transparent 58%),
+    linear-gradient(155deg, #3c2618 0%, #24140c 60%, #190d07 100%);
+  color: rgba(238, 222, 198, 0.78);
+}
+
+.vd-sleeve-placeholder-ring {
+  width: 42%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  border: 1px solid rgba(238, 212, 174, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(226, 174, 114, 0.16) 0%, transparent 66%);
+}
+
+.vd-sleeve-placeholder-dot {
+  width: 14%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: rgba(232, 190, 136, 0.56);
+}
+
+.vd-sleeve-placeholder-title {
+  font-size: 1.1cqw;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ── Layer 3: Live Spinning Vinyl Groove Shimmer & Center Label (pixel-locked to spindle) ── */
+.vd-vinyl-anchor {
+  position: absolute;
+  left: 51.97%;
+  top: 68.12%;
+  width: 0;
+  height: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* Static elliptical perspective wrapper — NO spin animation on parent! */
+.vd-vinyl-shimmer-tilt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22.4cqw;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%) scaleY(0.434);
+  border-radius: 50%;
+  overflow: hidden;
+  mix-blend-mode: screen;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.vd-vinyl-shimmer-spin {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(255, 224, 176, 0.9) 24deg,
+    rgba(255, 240, 214, 0.35) 48deg,
+    transparent 82deg,
+    transparent 180deg,
+    rgba(255, 220, 170, 0.72) 208deg,
+    transparent 246deg,
+    transparent 360deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 0%, transparent 33%, #000 35%, #000 98%, transparent 100%);
+  mask-image: radial-gradient(circle, transparent 0%, transparent 33%, #000 35%, #000 98%, transparent 100%);
+  animation: vdVinylSpin 3.2s linear infinite;
+  animation-play-state: var(--vd-spin-state, running);
+  will-change: transform;
+}
+
+/* Static elliptical tilt wrapper for center record label */
+.vd-label-tilt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 7.4cqw;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%) scaleY(0.434);
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(10, 8, 6, 0.85);
+}
+
+.vd-label-spin {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 40% 35%, #8f4e2a 0%, #522813 62%, #2b1409 100%);
+  animation: vdVinylSpin 3.2s linear infinite;
+  animation-play-state: var(--vd-spin-state, running);
+  will-change: transform;
+}
+
+.vd-label-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: brightness(0.8) sepia(0.16);
+}
+
+.vd-label-ring {
+  position: absolute;
+  inset: 14%;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 224, 184, 0.32);
+}
+
+/* Tiny metallic center spindle dot sitting motionless in the middle of the spinning label */
+.vd-spindle-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0.56cqw;
+  height: 0.56cqw;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #f5efe6 0%, #9b9286 58%, #342f2a 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  z-index: 5;
+}
+
+@keyframes vdVinylSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Layer 4: Right-Side Stacked Recently Played Album Covers on real walnut desk ── */
+.vd-stack-anchor {
+  position: absolute;
+  left: 76.8%;
+  top: 70.6%;
+  width: 15.8%;
+  aspect-ratio: 1 / 1;
+  z-index: 5;
+  pointer-events: none;
+  transform: perspective(760px) rotateX(62deg) rotateZ(-5deg);
+  transform-origin: center top;
+}
+
+.vd-stack-sleeve {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #dfd2bc;
+  transform:
+    translate3d(var(--vd-sx, 0px), var(--vd-sy, 0px), 0)
+    rotate(var(--vd-sr, 0deg));
+  box-shadow:
+    0 2.5px 0 #cfc0a8,
+    0 3.5px 0 #1f0e05,
+    0 6px 14px rgba(14, 6, 2, 0.6),
+    inset 0 0 0 1px rgba(255, 240, 214, 0.34);
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vd-stack-sleeve img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: brightness(0.88) sepia(0.1);
+}
+
+.vd-stack-sleeve.is-blank {
+  background:
+    radial-gradient(circle at 78% 22%, rgba(255, 244, 222, 0.36), transparent 60%),
+    linear-gradient(155deg, #e0d3be 0%, #c8b69b 58%, #b39e80 100%);
+}
+
+.vd-stack-sleeve.is-blank::after {
+  content: "";
+  position: absolute;
+  inset: 28%;
+  border-radius: 50%;
+  border: 1px solid rgba(90, 62, 38, 0.22);
+}
+
+/* Warm golden lamp-light tint overlay on stacked sleeves */
+.vd-stack-tint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    240deg,
+    rgba(255, 200, 130, 0.22) 0%,
+    rgba(30, 14, 4, 0.14) 100%
+  );
+  pointer-events: none;
+}
+
+/* Reduced motion / Lightweight Mode locks */
+.vd-viewport.is-reduced .vd-vinyl-shimmer-spin,
+.vd-viewport.is-reduced .vd-label-spin {
+  animation-play-state: paused !important;
+}
+
+.vd-viewport.is-reduced .vd-lyric-line-wrap,
+.vd-viewport.is-reduced .vd-sleeve-img {
+  animation: none !important;
+}
+
+.vd-viewport.is-reduced .vd-lyric-slot {
+  transition: opacity 220ms ease-out !important;
+}
+
+.vd-viewport.is-reduced .vd-lyric-slot.is-prev {
+  transform: translate3d(0, 0, 0);
+}
+
+.vd-viewport.is-reduced .vd-lamp-chorus-glow {
+  transition: none !important;
+}
