@@ -53,6 +53,8 @@ export interface SettingsPanelProps {
   lanUrl?: string;
   onStartLanHost?: () => void;
   onStopLanHost?: () => void;
+  savedStyleLockCount?: number;
+  onClearStyleLocks?: () => void;
 }
 
 const NEON_PRESETS: ReadonlyArray<{
@@ -616,6 +618,8 @@ export function SettingsPanel({
   lanUrl = "",
   onStartLanHost,
   onStopLanHost,
+  savedStyleLockCount = 0,
+  onClearStyleLocks,
 }: SettingsPanelProps) {
   const panelRef = useRef<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -1323,6 +1327,35 @@ export function SettingsPanel({
               }
             />
           </div>
+
+          {onClearStyleLocks && (
+            <div className="lg-row" style={{ gap: "10px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                <span className="lg-label">Saved Style Locks</span>
+                <span
+                  className="lg-readout"
+                  style={{ fontSize: "10px", opacity: 0.6 }}
+                >
+                  {savedStyleLockCount === 0
+                    ? "None saved"
+                    : `${savedStyleLockCount} ${savedStyleLockCount === 1 ? "song" : "songs"} locked`}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="lg-pill-btn"
+                disabled={savedStyleLockCount === 0}
+                style={
+                  savedStyleLockCount === 0
+                    ? { opacity: 0.38, cursor: "default" }
+                    : undefined
+                }
+                onClick={onClearStyleLocks}
+              >
+                Clear
+              </button>
+            </div>
+          )}
         </section>
       </div>
 

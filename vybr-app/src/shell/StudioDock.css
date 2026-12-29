@@ -393,6 +393,29 @@
   color: var(--sd-accent, #ff2a3c);
 }
 
+.sd-icon-toggle:disabled {
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+}
+
+.sd-lock-toggle.is-locked {
+  animation: sdLockPop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sd-dock.is-eco .sd-lock-toggle.is-locked {
+  animation: none;
+}
+
+@keyframes sdLockPop {
+  0% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .sd-indicator:hover {
     background: rgba(255, 255, 255, 0.46);

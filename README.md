@@ -37,7 +37,16 @@ Vybr does **not** play audio, record your microphone, or capture your screen. Yo
 
 ---
 
-## What's New in v1.3
+## What's New in v1.4
+
+- **Per-Song Style Lock (`trackStyleLocks.ts`):** Click the **Padlock icon** in the Bottom Studio Dock (or press **`L`**) to lock your favorite lyric style for any specific song. Vybr restores it automatically even when **`Auto (Smart)`** or **`Random`** mode is active, without changing your global mode (300-track LRU store). Manage or clear locks under **Settings → Saved Style Locks**.
+- **Upgraded `Auto (Smart)` Style Picker (`smartStylePicker.ts`):** Robust 5-tier pacing & vibe classification (`fast-rap`, `rap`, `fast-punchy`, `mid-balanced`, `slow-chill`), **sync-quality awareness** (`word` vs. `line` sync — steering line-only tracks away from word-kinetic styles), contextual **`Native Design Map`** gating (boosted only on travel/city lyrics), balanced `1.0–2.3` weights (promoting `Wall` across pop/mid/slow), a 5-track anti-repeat deck, and a gentle session homogeneity damper.
+- **Accurate Album-Art Color Extraction (`colorExtractor.ts`):** Upgraded to **36 circularly smoothed `10°` hue bins** (fixes red `0°/360°` splits), center-square cropping for 16:9 YouTube thumbnails, area-dominant weighting (stops tiny neon badges from hijacking covers), gentler saturation clamping for true-to-cover hues on `#000000`, and neutral silver-slate monochrome palettes for genuine B&W covers.
+
+<details>
+<summary><strong>Previous releases — What's New in v1.3, v1.2 &amp; v1.1</strong></summary>
+
+#### v1.3
 
 - **New Photorealistic Style — `Vinyl Desk` (`vinyl-desk`, Showcase):** Locked `16:9` sunlit mid-century listening desk backdrop (`2688×1512`) featuring wall-blended `Newsreader` serif lyrics (`mix-blend-mode: multiply`, silk-smooth 3-line rolling slide transitions, gap-hold with zero flicker), a dead-level upright album cover in the wooden stand, a pixel-locked spinning vinyl center label & groove shimmer, a warm ribbed-glass lamp with subtle Chorus Intensity Lift glow, a persisted stack of recently played album covers (`recentTracks.ts`), and **exclusive always-on no-lyrics/loading/break mode**.
 - **Smooth 60fps Style Crossfade (`App.tsx`):** Switching styles now dissolves smoothly (`~235ms`: `75ms` fade-out → swap → `160ms` bloom-in) with strictly one style mounted at a time (zero double-mounting overhead) and rapid-tap safety. Instant `0ms` swap in `Lightweight Mode`.
@@ -45,9 +54,6 @@ Vybr does **not** play audio, record your microphone, or capture your screen. Yo
 - **`✦ Styles` Pinned First in Bottom Dock:** Moved out of the scrollable style strip to the far-left fixed position (`flex-shrink: 0`) with a subtle divider and horizontal fade mask on overflowing pinned style pills.
 - **Cleaner Top Dynamic Island:** Removed the `< ✦ Style >` style scroller pill so the Island stays a sleek, compact Now Playing & playback control bar.
 - **`LAN Remote Host` at Top of Settings:** Moved the LAN Host controls and URL right below the Settings header for instant access.
-
-<details>
-<summary><strong>Previous releases — What's New in v1.2 &amp; v1.1</strong></summary>
 
 #### v1.2
 - **New Style — `Pixel Poster` (`pixel-poster`, Showcase):** Retro 8-bit brutalist poster layout with crisp left-aligned white buildup rows, a giant auto-fitted ALL-CAPS album-accent hero word (`@fontsource/silkscreen`), smooth `320ms` vertical slide transitions between scenes, and contextual emoji accents.
@@ -172,19 +178,19 @@ All fonts are bundled locally via `@fontsource/*` packages (zero CDN requests, w
 
 </details>
 
-### `Auto (Smart)` Pacing & Rap-Aware Style Picker
+### `Auto (Smart)` Pacing, Sync-Quality & Theme-Aware Style Picker
 
-Switch between **`Random`**, **`Smart`**, and **`Manual`** (always starts in **`Smart`** on app relaunch). In **Smart** mode, Vybr analyzes the loaded song's active per-line vocal density (words per second, with each line span clamped to `[0.8s, 12.0s]` so long instrumental solos do not skew fast songs down) plus deterministic rap cues (bar length `≥ 9.0` words/line, non-repeating end-rhyme ratio `≥ 0.50`, and `≥ 2` parenthetical ad-lib lines), and picks a weighted matching style once per track:
+Switch between **`Random`**, **`Smart`**, and **`Manual`** (always starts in **`Smart`** on app relaunch). In **Smart** mode, Vybr analyzes each track's whole-song lyric statistics (`medianWPS`, `p75WPS`, `medianWordsPerLine`, `medianLineDurSec`, `vocalDensity`, `punchiness`), **sync quality** (`word` vs. `line` sync), and **travel/city lyric keywords** (for contextual `Native Design Map` gating):
 
-| Tier | Trigger Threshold | Candidate Style Pool |
+| Tier | Trigger Summary | Candidate Style Pool (`1.0–2.3` balanced weights) |
 | :--- | :--- | :--- |
-| **Fast Rap** | `isRap` and (Median `≥ 4.0 WPS` or Peak `≥ 4.8 WPS`) | Flow Rail, Punchline (`4.0×`), Flow Sheet |
-| **Rap** | `isRap` *(Median `≥ 3.8` / Peak `≥ 4.7`, or `Median ≥ 2.2` with 2+ rap cues)* | Punchline (`4.0×`), Pixel Poster (`2.2×`), Flow Rail (`2.0×`), **Vinyl Desk** (`1.6×`), Flow Sheet, Bar Grid |
-| **Fast** | Non-rap, Median `≥ 2.7 WPS` | Pixel Poster (`3.6×`), Native Design Map (`3.0×`), Constellations (`3.0×`), Native Design Money (`2.0×`), Cutout (`2.0×`), Kinetic Stack, Fisheye Visual |
-| **Mid** | Non-rap, Median `≥ 1.8 WPS` | Pixel Poster (`3.0×`), **Vinyl Desk** (`2.8×`), Codestyle Visual (`2.0×`), Web (`2.0×`), Flow Sheet, Ship |
-| **Slow** | Non-rap, Median `< 1.8 WPS` | **Vinyl Desk** (`3.4×`), Wall (`3.0×`), Silk (`2.0×`), Ship, Messages, Branches, Flow Sheet |
+| **Fast Rap** | `p75WPS ≥ 4.2` & `medianWordsPerLine ≥ 8` *(or `≥ 360` words & fast)* | Punchline (`2.3`), Flow Rail (`2.2`), Flow Sheet (`1.6`), Bar Grid (`1.4`) |
+| **Rap** | `medianWordsPerLine ≥ 7.2`, `p75WPS ≥ 3.1`, `≥ 220` words | Punchline (`2.3`), Flow Rail (`2.0`), Flow Sheet (`1.6`), Bar Grid (`1.5`), Pixel Poster (`1.3`, punchy only), Cutout (`1.2`), Vinyl Desk (`1.1`, moody only) |
+| **Fast** | `p75WPS ≥ 2.85` *(or `medianWPS ≥ 2.35` & punchy)* | Pixel Poster (`2.2`), Wall (`2.0`), Cutout (`1.8`), Constellations (`1.7`), Fisheye (`1.4`), Kinetic Stack (`1.4`), Codestyle (`1.3`), Money (`1.2`), Slot Machine (`1.1`), Map (`0.65` / `2.2` travel) |
+| **Mid** | Between Slow and Fast | Wall (`2.3`), Constellations (`2.0`), Web (`1.9`), Codestyle (`1.7`), Ship (`1.6`), Vinyl Desk (`1.5`, calm only), Messages (`1.4`), Branches (`1.4`), Silk (`1.3`), Cutout (`1.2`), Map (`0.65` / `2.2` travel) |
+| **Slow** | `medianWPS < 1.85` & `p75WPS < 2.45` *(or long calm lines)* | Vinyl Desk (`2.3`), Wall (`2.2`), Silk (`1.9`), Messages (`1.7`), Branches (`1.6`), Constellations (`1.6`), Ship (`1.5`), Web (`1.4`) |
 
-Smart mode enforces a 3-track anti-repeat cooldown, lightly favors your pinned/starred styles inside the matched tier (`~65%`), and skips switching on tracks with fewer than 3 vocal lines.
+On **line-only** tracks, word-dependent styles are multiplied by `0.25×` while eligible line-native showstoppers are boosted `1.35×`. A **5-track anti-repeat deck** hard-excludes the last 3 played styles and applies a gentle session homogeneity damper (`weight / (1 + 0.35 * count)`). **Per-Song Style Locks** (`L`) always win over `Smart` and `Random`.
 
 ### Liquid Glass Chrome & Visual Polish
 
@@ -227,7 +233,7 @@ vybr/
 │   │   ├── components/       # HostStatusCard, InstrumentalBreak
 │   │   ├── core/             # syncClock, lyricsEngine, hinglish, iconMap, colorExtractor,
 │   │   │                     # smartStylePicker, chorusDetector, posterSnapshot, recentTracks,
-│   │   │                     # settingsStore, transport, safeArea, demoTrack
+│   │   │                     # trackStyleLocks, settingsStore, transport, safeArea, demoTrack
 │   │   ├── shell/            # NeonBorder, DynamicIsland, StudioDock, StyleSelector,
 │   │   │                     # SettingsPanel, AlbumArtView, CoverArtCanvas
 │   │   ├── styles/           # 20 lyric visualizers (incl. VinylDesk, PixelPoster & rap/),
@@ -250,11 +256,11 @@ vybr/
 
 ## Getting Started
 
-### Option A — Portable Windows Build (`Vybr-v1.3-Portable`)
+### Option A — Portable Windows Build (`Vybr-v1.4-Portable`)
 
 No installer is required.
 
-1. Download **`Vybr-v1.3-Portable.zip`** from this repository's **Releases** section (`v1.3.0`) and extract it to any folder.
+1. Download **`Vybr-v1.4-Portable.zip`** from this repository's **Releases** section (`v1.4.0`) and extract it to any folder.
 2. Keep `Vybr.exe`, the `dist\` folder (required for LAN Remote Mode), and `vybr-extension\` together in the extracted directory, and double-click `Vybr.exe`.
    - Requires **Microsoft Edge WebView2 Runtime** (pre-installed on Windows 11 and modern Windows 10).
 3. Complete the one-time browser extension setup below.
@@ -319,6 +325,7 @@ The release executable is written to `vybr-app/src-tauri/target/release/vybr-app
 | Shortcut | Action |
 | :--- | :--- |
 | `Space` | Play / Pause |
+| `L` | **Lock / Unlock Style for This Song** (persists even in `Smart` / `Random` mode) |
 | `Ctrl+Shift+S` / `Cmd+Shift+S` | **Save Lyric Poster PNG** (`vybr-<track>-<style>.png` in `Downloads`) |
 | `Shift+S` | **Sync Line 1 Here** (aligns the first lyric line to current playback time) |
 | `A` | Toggle `Lyrics` ↔ `Album Art` view |

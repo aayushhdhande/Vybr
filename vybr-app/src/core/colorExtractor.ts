@@ -8,13 +8,13 @@ export const FALLBACK_PALETTE: AccentPalette = {
 };
 
 const MONOCHROME_PALETTE: AccentPalette = {
-  primary: "#6366F1", // Electric Indigo
-  secondary: "#22D3EE", // Luminous Cyan
-  glow: "rgba(99, 102, 241, 0.65)",
+  primary: "#D4D4D8", // Clean neutral silver for genuine B&W covers
+  secondary: "#94A3B8", // Soft cool slate
+  glow: "rgba(212, 212, 216, 0.55)",
 };
 
-const BIN_COUNT = 24;
-const BIN_SIZE_DEG = 360 / BIN_COUNT; // 15°
+const BIN_COUNT = 36; // 10° hue resolution with circular smoothing (prevents red/edge splits)
+const BIN_SIZE_DEG = 360 / BIN_COUNT;
 const SAMPLE_SIZE = 48;
 const MAX_PALETTE_CACHE = 50;
 
@@ -102,15 +102,33 @@ function rgbToHex(r: number, g: number, b: number): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-function clampHslForBlackStage(h: number, s: number, l: number): [number, number, number] {
-  const clampedS = Math.max(0.6, Math.min(0.95, s));
-  const clampedL = Math.max(0.56, Math.min(0.72, l));
-  return [((h % 360) + 360) % 360, clampedS, clampedL];
+/**
+ * Gently lifts dark/muted covers so they remain luminous on #000000
+ * WITHOUT aggressively over-saturating or shifting their true color character.
+ */
+function clampHslForBlackStage(
+  h: number,
+  s: number,
+  l: number,
+): [number, number, number] {
+  const normH = ((h % 360) + 360) % 360;
+  // Preserve natural muted saturation on subtle covers while ensuring visibility
+  const targetS =
+    s < 0.25 ? Math.max(0.22, s * 1.15) : Math.max(0.38, Math.min(0.92, s * 1.05));
+  const targetL = Math.max(0.46, Math.min(0.68, l < 0.42 ? l + 0.22 : l));
+  return [normH, targetS, targetL];
 }
 
-function clampSynthesizedSecondaryHsl(h: number, s: number): [number, number, number] {
-  const clampedS = Math.max(0.65, Math.min(0.82, s));
-  return [((h % 360) + 360) % 360, clampedS, 0.64];
+function clampSynthesizedSecondaryHsl(
+  h: number,
+  s: number,
+  l: number,
+): [number, number, number] {
+  return [
+    ((h % 360) + 360) % 360,
+    Math.max(0.28, Math.min(0.84, s * 0.92)),
+    Math.max(0.48, Math.min(0.66, l)),
+  ];
 }
 
 function parseHexToRgb(hex: string): [number, number, number] {
@@ -153,6 +171,10 @@ function hueDistanceDeg(a: number, b: number): number {
   return diff > 180 ? 360 - diff : diff;
 }
 
+function wrapBin(b: number): number {
+  return ((b % BIN_COUNT) + BIN_COUNT) % BIN_COUNT;
+}
+
 function loadImageFromDataUrl(dataUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -162,7 +184,46 @@ function loadImageFromDataUrl(dataUrl: string): Promise<HTMLImageElement> {
   });
 }
 
-function computePaletteFromPixels(data: Uint8ClampedArray): AccentPalette {
+function computeClusterStats(
+  centerBin: number,
+  binWeight: Float64Array,
+  binSin: Float64Array,
+  binCos: Float64Array,
+  binSat: Float64Array,
+  binLight: Float64Array,
+): { h: number; s: number; l: number; total: number } | null {
+  let total = 0;
+  let sumSin = 0;
+  let sumCos = 0;
+  let sumSat = 0;
+  let sumLight = 0;
+
+  for (let offset = -1; offset <= 1; offset += 1) {
+    const b = wrapBin(centerBin + offset);
+    const w = binWeight[b];
+    if (w <= 0) continue;
+    total += w;
+    sumSin += binSin[b];
+    sumCos += binCos[b];
+    sumSat += binSat[b];
+    sumLight += binLight[b];
+  }
+
+  if (total <= 0) return null;
+  const h = (((Math.atan2(sumSin, sumCos) * 180) / Math.PI) + 360) % 360;
+  return {
+    h,
+    s: sumSat / total,
+    l: sumLight / total,
+    total,
+  };
+}
+
+export function computePaletteFromPixels(
+  data: Uint8ClampedArray,
+  sampleWidth = SAMPLE_SIZE,
+  sampleHeight = SAMPLE_SIZE,
+): AccentPalette {
   const binWeight = new Float64Array(BIN_COUNT);
   const binSin = new Float64Array(BIN_COUNT);
   const binCos = new Float64Array(BIN_COUNT);
@@ -172,25 +233,40 @@ function computePaletteFromPixels(data: Uint8ClampedArray): AccentPalette {
   let validCount = 0;
   let greyCount = 0;
 
+  const halfW = sampleWidth / 2;
+  const halfH = sampleHeight / 2;
+  const maxDist = Math.hypot(halfW, halfH) || 1;
+
   for (let i = 0; i < data.length; i += 4) {
     const a = data[i + 3];
     if (a < 128) continue;
 
     const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-    if (l < 0.12 || l > 0.92) continue;
+    // Ignore extreme shadows / blown highlights only
+    if (l < 0.08 || l > 0.94) continue;
 
     validCount += 1;
-    if (s < 0.15) {
+    if (s < 0.12) {
       greyCount += 1;
       continue;
     }
 
-    // Weight by vibrancy while mildly penalizing muddy brown/olive tones
-    const isMuddy = h >= 22 && h <= 68 && (s < 0.42 || l < 0.4);
-    const weight = s * (1 - Math.abs(l - 0.5) * 1.2) * (isMuddy ? 0.35 : 1.0);
+    // Mild center bias so corner logos / parental advisory badges don't hijack the cover
+    const px = (i / 4) % sampleWidth;
+    const py = Math.floor(i / 4 / sampleWidth);
+    const distNorm = Math.hypot(px - halfW, py - halfH) / maxDist;
+    const spatialWeight = 1.0 - distNorm * 0.3;
+
+    // Area-dominant perceptual weight: real cover background beats a 2% neon speck!
+    const satWeight = 0.35 + 0.65 * Math.pow(s, 0.85);
+    const lightWeight = Math.max(0.25, 1.0 - Math.abs(l - 0.48) * 1.15);
+    // Only mildly dampen very dark/dull brown (never kill rich gold, amber, copper, or tan!)
+    const veryDarkBrown = h >= 20 && h <= 58 && s < 0.28 && l < 0.3;
+    const weight =
+      spatialWeight * satWeight * lightWeight * (veryDarkBrown ? 0.55 : 1.0);
     if (weight <= 0) continue;
 
-    const bin = Math.min(BIN_COUNT - 1, Math.floor(h / BIN_SIZE_DEG));
+    const bin = wrapBin(Math.floor(h / BIN_SIZE_DEG));
     const rad = (h * Math.PI) / 180;
     binWeight[bin] += weight;
     binSin[bin] += Math.sin(rad) * weight;
@@ -199,51 +275,62 @@ function computePaletteFromPixels(data: Uint8ClampedArray): AccentPalette {
     binLight[bin] += l * weight;
   }
 
-  if (validCount === 0 || greyCount / validCount > 0.85) {
+  if (validCount === 0 || greyCount / validCount > 0.82) {
     return MONOCHROME_PALETTE;
   }
 
-  let primaryBin = -1;
-  let maxPrimaryWeight = 0;
-
+  // Smooth circularly across 3 adjacent bins so reds around 0°/360° never split in half
+  const smoothed = new Float64Array(BIN_COUNT);
   for (let b = 0; b < BIN_COUNT; b += 1) {
-    if (binWeight[b] > maxPrimaryWeight) {
-      maxPrimaryWeight = binWeight[b];
+    smoothed[b] =
+      0.25 * binWeight[wrapBin(b - 1)] +
+      0.5 * binWeight[b] +
+      0.25 * binWeight[wrapBin(b + 1)];
+  }
+
+  let primaryBin = -1;
+  let maxPrimary = 0;
+  for (let b = 0; b < BIN_COUNT; b += 1) {
+    if (smoothed[b] > maxPrimary) {
+      maxPrimary = smoothed[b];
       primaryBin = b;
     }
   }
 
-  if (primaryBin === -1 || maxPrimaryWeight <= 0) {
+  if (primaryBin === -1 || maxPrimary <= 0) {
     return MONOCHROME_PALETTE;
   }
 
-  const primaryHueRaw =
-    (Math.atan2(binSin[primaryBin], binCos[primaryBin]) * 180) / Math.PI;
-  const primarySatRaw = binSat[primaryBin] / maxPrimaryWeight;
-  const primaryLightRaw = binLight[primaryBin] / maxPrimaryWeight;
+  const primaryStats = computeClusterStats(
+    primaryBin,
+    binWeight,
+    binSin,
+    binCos,
+    binSat,
+    binLight,
+  );
+  if (!primaryStats) {
+    return MONOCHROME_PALETTE;
+  }
 
   const [pH, pS, pL] = clampHslForBlackStage(
-    primaryHueRaw,
-    primarySatRaw,
-    primaryLightRaw,
+    primaryStats.h,
+    primaryStats.s,
+    primaryStats.l,
   );
 
+  // Pick the strongest distinct real color cluster (>= 28° away and at least 12% of primary mass)
   let secondaryBin = -1;
-  let maxSecondaryWeight = 0;
+  let maxSecondary = 0;
+  const minSecondaryMass = primaryStats.total * 0.12;
 
   for (let b = 0; b < BIN_COUNT; b += 1) {
-    if (binWeight[b] <= 0) continue;
-    const candidateHue = (Math.atan2(binSin[b], binCos[b]) * 180) / Math.PI;
-    const candidateSat = binSat[b] / binWeight[b];
-    const candidateLight = binLight[b] / binWeight[b];
-    // Avoid muddy brown/olive secondary collisions when vibrant hues exist
-    const muddyPenalty =
-      candidateHue >= 22 && candidateHue <= 68 && (candidateSat < 0.45 || candidateLight < 0.42)
-        ? 0.45
-        : 1.0;
-    const score = binWeight[b] * muddyPenalty;
-    if (hueDistanceDeg(pH, candidateHue) >= 36 && score > maxSecondaryWeight) {
-      maxSecondaryWeight = score;
+    if (smoothed[b] <= 0) continue;
+    const stats = computeClusterStats(b, binWeight, binSin, binCos, binSat, binLight);
+    if (!stats || stats.total < minSecondaryMass) continue;
+    if (hueDistanceDeg(pH, stats.h) < 28) continue;
+    if (smoothed[b] > maxSecondary) {
+      maxSecondary = smoothed[b];
       secondaryBin = b;
     }
   }
@@ -252,16 +339,23 @@ function computePaletteFromPixels(data: Uint8ClampedArray): AccentPalette {
   let sS: number;
   let sL: number;
 
-  if (secondaryBin !== -1 && maxSecondaryWeight > 0) {
-    const bw = binWeight[secondaryBin];
-    const secHueRaw =
-      (Math.atan2(binSin[secondaryBin], binCos[secondaryBin]) * 180) / Math.PI;
-    const secSatRaw = binSat[secondaryBin] / bw;
-    const secLightRaw = binLight[secondaryBin] / bw;
-    [sH, sS, sL] = clampHslForBlackStage(secHueRaw, secSatRaw, secLightRaw);
+  if (secondaryBin !== -1) {
+    const secStats = computeClusterStats(
+      secondaryBin,
+      binWeight,
+      binSin,
+      binCos,
+      binSat,
+      binLight,
+    );
+    if (secStats) {
+      [sH, sS, sL] = clampHslForBlackStage(secStats.h, secStats.s, secStats.l);
+    } else {
+      [sH, sS, sL] = clampSynthesizedSecondaryHsl(pH + 28, pS, pL);
+    }
   } else {
-    // Single-hue cover: synthesize a tasteful analogous secondary (+44° wrap)
-    [sH, sS, sL] = clampSynthesizedSecondaryHsl(pH + 44, pS);
+    // Single-hue cover: tasteful subtle analogous secondary (+28°)
+    [sH, sS, sL] = clampSynthesizedSecondaryHsl(pH + 28, pS, pL);
   }
 
   const [pr, pg, pb] = hslToRgb(pH, pS, pL);
@@ -283,7 +377,6 @@ export async function extractAlbumPalette(
 
   const cached = paletteCache.get(artworkUrl);
   if (cached) {
-    // Refresh LRU recency
     paletteCache.delete(artworkUrl);
     paletteCache.set(artworkUrl, cached);
     return cached;
@@ -301,9 +394,16 @@ export async function extractAlbumPalette(
       return FALLBACK_PALETTE;
     }
 
-    ctx.drawImage(img, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+    // Center-square crop so 16:9 YouTube video thumbnails never bias color with black letterbox bars
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const side = Math.min(iw, ih);
+    const sx = Math.max(0, (iw - side) / 2);
+    const sy = Math.max(0, (ih - side) / 2);
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+
     const pixels = ctx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data;
-    const palette = computePaletteFromPixels(pixels);
+    const palette = computePaletteFromPixels(pixels, SAMPLE_SIZE, SAMPLE_SIZE);
     setPaletteCached(artworkUrl, palette);
     return palette;
   } catch (err) {

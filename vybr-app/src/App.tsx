@@ -12,6 +12,13 @@ import {
 } from "./core/colorExtractor";
 import { captureLyricPoster } from "./core/posterSnapshot";
 import { normalizeTrackKey, recordRecentTrack } from "./core/recentTracks";
+import {
+  clearAllTrackStyleLocks,
+  getTrackStyleLock,
+  getTrackStyleLockCount,
+  removeTrackStyleLock,
+  setTrackStyleLock,
+} from "./core/trackStyleLocks";
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_PLAYBACK } from "./core/demoTrack";
 import {
   clearLyricsCacheForTrack,
@@ -39,7 +46,7 @@ import {
   syncClock,
   usePlaybackSync,
 } from "./core/syncClock";
-import { pickSmartStyle } from "./core/smartStylePicker";
+import { detectSyncQuality, pickSmartStyle } from "./core/smartStylePicker";
 import { isTauriRuntime, subscribeHostLink } from "./core/transport";
 import { preloadBundledFonts } from "./styles/fontRegistry";
 import { AlbumArtView } from "./shell/AlbumArtView";
@@ -246,11 +253,45 @@ function VybrStageApp({
   }, []);
 
   // Randomize style automatically when the next song starts playing while Random is ON
+  // (Per-song style locks take absolute precedence without altering global autoStyleMode)
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const autoStyleModeRef = useRef(settings.autoStyleMode);
   autoStyleModeRef.current = settings.autoStyleMode;
   const lastRandomVideoIdRef = useRef<string | null>(activeVideoId);
+  const [styleLocksVersion, setStyleLocksVersion] = useState(0);
+
+  const currentLockKey = useMemo(
+    () =>
+      activePlayback.title?.trim()
+        ? normalizeTrackKey(activePlayback.title, activePlayback.artist)
+        : "",
+    [activePlayback.title, activePlayback.artist],
+  );
+  const lockedStyleForTrack = useMemo(
+    () => (currentLockKey ? getTrackStyleLock(currentLockKey) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currentLockKey, styleLocksVersion],
+  );
+  const isCurrentStyleLocked = Boolean(
+    lockedStyleForTrack && lockedStyleForTrack === settings.activeStyle,
+  );
+  const savedStyleLockCount = useMemo(
+    () => getTrackStyleLockCount(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [styleLocksVersion],
+  );
+
+  const showStatusToast = useCallback((text: string, durationMs = 1600) => {
+    setPosterToast(text);
+    if (posterToastTimerRef.current !== null) {
+      window.clearTimeout(posterToastTimerRef.current);
+    }
+    posterToastTimerRef.current = window.setTimeout(() => {
+      posterToastTimerRef.current = null;
+      setPosterToast(null);
+    }, durationMs);
+  }, []);
 
   const pickNextRandomStyle = useCallback((currentStyle: VybrSettings["activeStyle"]) => {
     const candidates = STYLE_OPTIONS.filter((s) => s.id !== currentStyle);
@@ -258,11 +299,33 @@ function VybrStageApp({
     return chosen ? chosen.id : currentStyle;
   }, []);
 
+  const lastLockAppliedKeyRef = useRef<string>("");
+  useEffect(() => {
+    if (!currentLockKey) {
+      lastLockAppliedKeyRef.current = "";
+      return;
+    }
+    if (lastLockAppliedKeyRef.current === currentLockKey) return;
+    lastLockAppliedKeyRef.current = currentLockKey;
+
+    const lockedStyle = getTrackStyleLock(currentLockKey);
+    if (lockedStyle) {
+      // Restore locked style while keeping global Smart/Random mode untouched
+      setSettings((prev) =>
+        prev.activeStyle === lockedStyle ? prev : { ...prev, activeStyle: lockedStyle },
+      );
+    }
+  }, [currentLockKey]);
+
   useEffect(() => {
     if (!activeVideoId) return;
     if (lastRandomVideoIdRef.current === activeVideoId) return;
     const hadPreviousTrack = lastRandomVideoIdRef.current !== null;
     lastRandomVideoIdRef.current = activeVideoId;
+
+    if (currentLockKey && getTrackStyleLock(currentLockKey)) {
+      return;
+    }
 
     if (hadPreviousTrack && autoStyleModeRef.current === "random") {
       setSettings((prev) => ({
@@ -270,7 +333,7 @@ function VybrStageApp({
         activeStyle: pickNextRandomStyle(prev.activeStyle),
       }));
     }
-  }, [activeVideoId, pickNextRandomStyle]);
+  }, [activeVideoId, currentLockKey, pickNextRandomStyle]);
 
   // Smart Auto (pacing-based): pick ONCE per track after lyrics finish loading
   const activeTrackKey = isDemoMode ? DEMO_PLAYBACK.videoId : activeVideoId;
@@ -279,6 +342,9 @@ function VybrStageApp({
     if (lyricsLoading && !isDemoMode) return;
     if (!activeTrackKey || activeLyrics.lines.length < 3) return;
     if (!isDemoMode && activeLyrics.videoId !== activeTrackKey) return;
+    if (currentLockKey && getTrackStyleLock(currentLockKey)) {
+      return;
+    }
     if (
       lastSmartPickedKeyRef.current === activeTrackKey ||
       manualOverrideKeyRef.current === activeTrackKey
@@ -287,12 +353,16 @@ function VybrStageApp({
     }
 
     lastSmartPickedKeyRef.current = activeTrackKey;
+    const syncQuality = detectSyncQuality(activeLyrics);
     const pick = pickSmartStyle({
       lyricsData: activeLyrics,
       videoId: activeTrackKey,
       trackTitle: activePlayback.title,
       previousStyle: settings.activeStyle,
       pinnedStyles: settings.pinnedStyles,
+      syncQuality,
+      durationSec: activePlayback.duration,
+      lightweightMode: settings.lightweightMode,
     });
     if (!pick) return;
 
@@ -311,10 +381,37 @@ function VybrStageApp({
     lyricsLoading,
     isDemoMode,
     activeTrackKey,
+    currentLockKey,
     activeLyrics,
     activePlayback.title,
     showSmartToast,
   ]);
+
+  const handleToggleStyleLock = useCallback(() => {
+    if (!currentLockKey) return;
+    const currentStyle = settingsRef.current.activeStyle;
+    const existing = getTrackStyleLock(currentLockKey);
+    if (existing && existing === currentStyle) {
+      removeTrackStyleLock(currentLockKey);
+      setStyleLocksVersion((v) => v + 1);
+      showStatusToast("Style lock removed");
+      return;
+    }
+    setTrackStyleLock(currentLockKey, currentStyle, {
+      title: activePlayback.title,
+      artist: activePlayback.artist,
+    });
+    setStyleLocksVersion((v) => v + 1);
+    const label =
+      STYLE_OPTIONS.find((s) => s.id === currentStyle)?.label ?? currentStyle;
+    showStatusToast(`Locked ${label} for this song`);
+  }, [currentLockKey, activePlayback.title, activePlayback.artist, showStatusToast]);
+
+  const handleClearStyleLocks = useCallback(() => {
+    clearAllTrackStyleLocks();
+    setStyleLocksVersion((v) => v + 1);
+    showStatusToast("Cleared saved style locks");
+  }, [showStatusToast]);
 
   const handleManualStyleSelect = useCallback(
     (styleId: StyleId) => {
@@ -357,6 +454,9 @@ function VybrStageApp({
                 trackTitle: activePlayback.title,
                 previousStyle: current.activeStyle,
                 pinnedStyles: current.pinnedStyles,
+                syncQuality: detectSyncQuality(activeLyrics),
+                durationSec: activePlayback.duration,
+                lightweightMode: current.lightweightMode,
               })
             : null;
         if (pick) {
@@ -1163,6 +1263,14 @@ function VybrStageApp({
       } else if (event.key === "a" || event.key === "A") {
         event.preventDefault();
         setViewMode((prev) => (prev === "album-art" ? "lyrics" : "album-art"));
+      } else if (
+        !event.shiftKey &&
+        (event.key === "l" || event.key === "L")
+      ) {
+        event.preventDefault();
+        if (!event.repeat) {
+          handleToggleStyleLock();
+        }
       } else if (event.key === "ArrowRight" || event.key === "]") {
         event.preventDefault();
         if (activeTrackKey) manualOverrideKeyRef.current = activeTrackKey;
@@ -1203,7 +1311,7 @@ function VybrStageApp({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleTogglePlay, handleToggleFullscreen, handleSyncToFirstLine, handleCapturePoster, isSettingsOpen, isStylesOpen, isFullscreen, viewMode, activeTrackKey]);
+  }, [handleTogglePlay, handleToggleFullscreen, handleSyncToFirstLine, handleCapturePoster, handleToggleStyleLock, isSettingsOpen, isStylesOpen, isFullscreen, viewMode, activeTrackKey]);
 
   const isPhraseStart =
     activeIndices.line >= 0 &&
@@ -1716,12 +1824,15 @@ function VybrStageApp({
         isStylesOpen={isStylesOpen}
         touchWakeSignal={touchWakeSignal}
         isCapturingPoster={isCapturingPoster}
+        isStyleLocked={isCurrentStyleLocked}
+        canLockStyle={Boolean(currentLockKey)}
         onSelectStyle={handleManualStyleSelect}
         onOpenStyles={handleOpenStyles}
         onUpdateSettings={handleUpdateSettings}
         onSetAutoStyleMode={handleSetAutoStyleMode}
         onChangeTrackOffset={handleChangeTrackOffset}
         onCapturePoster={handleCapturePoster}
+        onToggleStyleLock={handleToggleStyleLock}
       />
 
       {/* 3C. Shared Visual Style Selector (triggered by Top Island or Bottom Dock) */}
@@ -1772,6 +1883,8 @@ function VybrStageApp({
           lanUrl={lanUrl}
           onStartLanHost={onStartLanHost}
           onStopLanHost={onStopLanHost}
+          savedStyleLockCount={savedStyleLockCount}
+          onClearStyleLocks={handleClearStyleLocks}
         />
       )}
       {/* 4B. Subtle Transient Smart Auto Toast Pill (2.5s) */}

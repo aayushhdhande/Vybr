@@ -22,12 +22,15 @@ export interface StudioDockProps {
   isStylesOpen?: boolean;
   touchWakeSignal?: number;
   isCapturingPoster?: boolean;
+  isStyleLocked?: boolean;
+  canLockStyle?: boolean;
   onSelectStyle: (styleId: StyleId) => void;
   onOpenStyles: () => void;
   onUpdateSettings: (updater: (prev: VybrSettings) => VybrSettings) => void;
   onSetAutoStyleMode: (mode: AutoStyleMode) => void;
   onChangeTrackOffset: (offsetSec: number) => void;
   onCapturePoster?: () => void;
+  onToggleStyleLock?: () => void;
 }
 
 function getShortStyleLabel(label: string): string {
@@ -44,12 +47,15 @@ export const StudioDock = memo(function StudioDock({
   isStylesOpen = false,
   touchWakeSignal = 0,
   isCapturingPoster = false,
+  isStyleLocked = false,
+  canLockStyle = false,
   onSelectStyle,
   onOpenStyles,
   onUpdateSettings,
   onSetAutoStyleMode,
   onChangeTrackOffset,
   onCapturePoster,
+  onToggleStyleLock,
 }: StudioDockProps) {
   const [isVisible, setIsVisible] = useState(true);
   const [fontToast, setFontToast] = useState<string | null>(null);
@@ -219,6 +225,10 @@ export const StudioDock = memo(function StudioDock({
       : `${trackOffsetSec > 0 ? "+" : ""}${trackOffsetSec.toFixed(1)}s`;
 
   const shown = isVisible || settings.dockPinned || isModalOpen;
+
+  const activeStyleLabel =
+    STYLE_OPTIONS.find((s) => s.id === settings.activeStyle)?.label ??
+    settings.activeStyle;
 
   return (
     <>
@@ -486,6 +496,34 @@ export const StudioDock = memo(function StudioDock({
             </button>
           </div>
 
+          {onToggleStyleLock && (
+            <button
+              type="button"
+              className={`sd-icon-toggle sd-lock-toggle ${isStyleLocked ? "is-active is-locked" : ""}`}
+              disabled={!canLockStyle}
+              title={
+                !canLockStyle
+                  ? "Play a song to lock its style"
+                  : isStyleLocked
+                    ? `Locked to ${activeStyleLabel} for this song — click to unlock (L)`
+                    : `Lock ${activeStyleLabel} for this song (L)`
+              }
+              aria-label={
+                isStyleLocked
+                  ? `Unlock ${activeStyleLabel} for this song`
+                  : `Lock ${activeStyleLabel} for this song`
+              }
+              aria-pressed={isStyleLocked}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.currentTarget.blur();
+                onToggleStyleLock();
+              }}
+            >
+              {isStyleLocked ? <LockClosedIcon /> : <LockOpenIcon />}
+            </button>
+          )}
+
           {onCapturePoster && (
             <button
               type="button"
@@ -525,6 +563,24 @@ export const StudioDock = memo(function StudioDock({
     </>
   );
 });
+
+function LockClosedIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
+function LockOpenIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 7.8-1.2" />
+    </svg>
+  );
+}
 
 function CameraIcon() {
   return (
