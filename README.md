@@ -10,6 +10,7 @@ Real-time word-by-word synced lyrics, reactive album artwork, and LAN remote cas
 ![Rendering](https://img.shields.io/badge/Graphics-WebGL%20and%20Canvas%202D-18181B?style=flat-square)
 ![Extension](https://img.shields.io/badge/Extension-Chrome%20and%20Brave%20MV3-4285F4?style=flat-square)
 
+Newest Feature: 
 <p align="center">
   <img src="./docs/media/hero-vinyl-desk.png" alt="Vybr v1.3 running Vinyl Desk with sunlit mid-century listening desk, live Newsreader wall lyrics, upright album sleeve in a walnut stand, spinning turntable center label, glowing ribbed-glass lamp, compact Top Dynamic Island, and Styles-first Bottom Studio Dock" width="880" />
 </p>
