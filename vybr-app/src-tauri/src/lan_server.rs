@@ -332,6 +332,11 @@ fn resolve_dist_dir<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(exe_dir) = exe_path.parent() {
+            #[cfg(target_os = "macos")]
+            {
+                // Inside Vybr.app/Contents/MacOS/Vybr -> ../Resources/dist
+                candidates.push(exe_dir.join("..").join("Resources").join("dist"));
+            }
             candidates.push(exe_dir.join("dist"));
         }
     }
